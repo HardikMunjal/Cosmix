@@ -79,10 +79,13 @@ services:
       CHAT_SERVICE_URL: ${CHAT_SERVICE_URL:-http://chat-service:3002}
       STRAVA_CLIENT_ID: ${STRAVA_CLIENT_ID:-}
       STRAVA_CLIENT_SECRET: ${STRAVA_CLIENT_SECRET:-}
-      STRAVA_REDIRECT_URI: ${STRAVA_REDIRECT_URI:-https://44-199-251-34.nip.io/wellness/strava/callback}
+      STRAVA_REDIRECT_URI: ${STRAVA_REDIRECT_URI:-https://32-236-113-102.nip.io/wellness/strava/callback}
       STRAVA_WEBHOOK_VERIFY_TOKEN: ${STRAVA_WEBHOOK_VERIFY_TOKEN:-cosmix-strava-webhook}
-      STRAVA_WEBHOOK_CALLBACK_URL: ${STRAVA_WEBHOOK_CALLBACK_URL:-https://44-199-251-34.nip.io/wellness/strava/webhook}
-      WEB_APP_URL: ${WEB_APP_URL:-https://44-199-251-34.nip.io}
+      STRAVA_WEBHOOK_CALLBACK_URL: ${STRAVA_WEBHOOK_CALLBACK_URL:-https://32-236-113-102.nip.io/wellness/strava/webhook}
+      WEB_APP_URL: ${WEB_APP_URL:-https://32-236-113-102.nip.io}
+      GOOGLE_FIT_CLIENT_ID: ${GOOGLE_FIT_CLIENT_ID:-}
+      GOOGLE_FIT_CLIENT_SECRET: ${GOOGLE_FIT_CLIENT_SECRET:-}
+      GOOGLE_FIT_REDIRECT_URI: ${GOOGLE_FIT_REDIRECT_URI:-https://32-236-113-102.nip.io/wellness/google-fit/callback}
     volumes:
       - ../services/wellness-service/data:/usr/src/app/data
 

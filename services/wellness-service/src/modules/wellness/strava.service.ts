@@ -15,7 +15,7 @@ const WEB_APP_URL = String(
   process.env.WEB_APP_URL
   || process.env.NEXT_PUBLIC_APP_URL
   || process.env.FRONTEND_URL
-  || 'https://44-199-251-34.nip.io',
+  || 'https://32-236-113-102.nip.io',
 ).replace(/\/$/, '');
 
 function sanitize(id: string): string {
