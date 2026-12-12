@@ -1382,7 +1382,7 @@ function GroupNameBar({ name, isOwner, busy, onRename }) {
       display: 'grid',
       gap: 8,
     }}>
-      <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', color: DARK.dim }}>Group name</div>
+      <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', color: '#94a3b8' }}>Group name</div>
       {editing && isOwner ? (
         <div style={{ display: 'flex', gap: 8 }}>
           <input
@@ -1393,12 +1393,14 @@ function GroupNameBar({ name, isOwner, busy, onRename }) {
               flex: 1,
               height: 40,
               borderRadius: 12,
-              border: '1px solid rgba(148,163,184,0.22)',
+              border: '1px solid rgba(148,163,184,0.35)',
               background: '#0b1220',
               color: '#f8fafc',
+              WebkitTextFillColor: '#f8fafc',
+              caretColor: '#f8fafc',
               padding: '0 12px',
               fontSize: 16,
-              fontWeight: 600,
+              fontWeight: 700,
             }}
           />
           <button
@@ -1415,7 +1417,19 @@ function GroupNameBar({ name, isOwner, busy, onRename }) {
         </div>
       ) : (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <div style={{ fontSize: 20, fontWeight: 700, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name || 'Family'}</div>
+          <div style={{
+            fontSize: 22,
+            fontWeight: 800,
+            minWidth: 0,
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+            color: '#f8fafc',
+            letterSpacing: '-0.02em',
+          }}
+          >
+            {name || 'Family'}
+          </div>
           {isOwner && onRename ? (
             <button type="button" onClick={() => { setValue(name || 'Family'); setEditing(true); }} style={actionBtn(false)}>Rename</button>
           ) : null}

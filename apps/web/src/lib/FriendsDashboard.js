@@ -84,12 +84,12 @@ export function FriendsDashboard({ user, theme, apiBase, isNarrow }) {
   const [friends, setFriends] = useState([]);
   const [friendsLoaded, setFriendsLoaded] = useState(false);
   const [notice, setNotice] = useState('');
-  const [showAdd, setShowAdd] = useState(false);
-  const [showSetup, setShowSetup] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState('');
+  const [manageTab, setManageTab] = useState('actions'); // actions | people | watch | create
 
   const active = useMemo(
     () => groups.find((g) => g.id === activeId) || groups[0] || null,
@@ -157,7 +157,7 @@ export function FriendsDashboard({ user, theme, apiBase, isNarrow }) {
   }, [activeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!menuOpen || !showAdd || friendsLoaded) return;
+    if (!menuOpen || manageTab !== 'people' || friendsLoaded) return;
     loadChatFriends(user).then((list) => {
       setFriends(list);
       setFriendsLoaded(true);
@@ -165,7 +165,7 @@ export function FriendsDashboard({ user, theme, apiBase, isNarrow }) {
       setFriends([]);
       setFriendsLoaded(true);
     });
-  }, [menuOpen, showAdd, friendsLoaded, user]);
+  }, [menuOpen, manageTab, friendsLoaded, user]);
 
   useEffect(() => {
     const fit = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('fit') : '';
@@ -374,196 +374,294 @@ export function FriendsDashboard({ user, theme, apiBase, isNarrow }) {
     return `${friend.displayName} ${friend.username}`.toLowerCase().includes(q);
   });
 
+  const ink = '#f8fafc';
+  const muted = '#94a3b8';
+
   return (
     <div
       style={{
         margin: 0,
-        padding: '18px 16px 24px',
+        padding: '16px 14px 28px',
         borderRadius: 28,
         background: 'radial-gradient(120% 80% at 10% -10%, #1e293b 0%, #020617 42%, #000 100%)',
-        color: theme.textHeading || '#f8fafc',
+        color: ink,
         minHeight: 520,
+        overflow: 'visible',
       }}
     >
-      <div style={{ maxWidth: 520, width: '100%', margin: '0 auto', display: 'grid', gap: 12 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: theme.textMuted || '#94a3b8' }}>Cosmix Family</div>
-            {groups.length > 1 ? (
-              <select
-                value={active?.id || ''}
-                onChange={(e) => setActiveId(e.target.value)}
-                aria-label="Select group"
-                style={{
-                  marginTop: 4,
-                  width: '100%',
-                  maxWidth: 280,
-                  appearance: 'none',
-                  WebkitAppearance: 'none',
-                  border: `1px solid ${theme.cardBorder || 'rgba(148,163,184,0.28)'}`,
-                  background: 'rgba(15,23,42,0.85)',
-                  color: theme.textHeading || '#f8fafc',
-                  borderRadius: 12,
-                  padding: '10px 36px 10px 12px',
-                  fontWeight: 900,
-                  fontSize: isNarrow ? 20 : 22,
-                  letterSpacing: '-0.02em',
-                  backgroundImage: `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'12\' height=\'8\' viewBox=\'0 0 12 8\' fill=\'none\'><path d=\'M1 1l5 5 5-5\' stroke=\'%2394a3b8\' stroke-width=\'2\' stroke-linecap=\'round\' stroke-linejoin=\'round\'/></svg>')}")`,
-                  backgroundRepeat: 'no-repeat',
-                  backgroundPosition: 'right 12px center',
-                }}
+      <div style={{ maxWidth: 520, width: '100%', margin: '0 auto', display: 'grid', gap: 12, position: 'relative' }}>
+        <header style={{ display: 'grid', gap: 10 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', color: '#67e8f9' }}>
+                Cosmix Family
+              </div>
+              <h1 style={{
+                margin: '4px 0 0',
+                fontSize: isNarrow ? 24 : 28,
+                lineHeight: 1.1,
+                fontWeight: 900,
+                letterSpacing: '-0.03em',
+                color: ink,
+              }}
               >
-                {groups.map((group) => (
-                  <option key={group.id} value={group.id}>
-                    {group.pinned ? '★ ' : ''}{group.name || 'Family'}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <h1 style={{ margin: '2px 0 0', fontSize: isNarrow ? 24 : 26, lineHeight: 1.1, color: theme.textHeading || '#f8fafc' }}>
                 {active?.name || 'Steps'}
               </h1>
-            )}
-            {groups.length > 1 ? (
-              <div style={{ marginTop: 4, fontSize: 12, color: theme.textMuted || '#94a3b8' }}>
-                {groups.length} groups · switch above
+              <div style={{ marginTop: 4, fontSize: 12, color: muted }}>
+                {(active?.members || []).length || 0} people
+                {groups.length > 1 ? ` · ${groups.length} groups` : ''}
               </div>
-            ) : null}
-          </div>
-          <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-            {!status?.connected ? (
-              <button type="button" onClick={connectFit} style={chip(theme, true)}>Connect Fit</button>
-            ) : null}
-            <button type="button" onClick={() => setMenuOpen((v) => !v)} style={chip(theme, menuOpen)}>
-              {menuOpen ? 'Close' : 'Manage'}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen((v) => !v);
+                setPickerOpen(false);
+                setManageTab('actions');
+              }}
+              style={pillBtn(menuOpen)}
+            >
+              {menuOpen ? 'Done' : 'Manage'}
             </button>
           </div>
-        </div>
+
+          {groups.length > 1 ? (
+            <div style={{ position: 'relative' }}>
+              <button
+                type="button"
+                onClick={() => setPickerOpen((v) => !v)}
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  border: '1px solid rgba(103,232,249,0.28)',
+                  background: 'rgba(15,23,42,0.92)',
+                  color: ink,
+                  borderRadius: 16,
+                  padding: '12px 14px',
+                  fontWeight: 800,
+                  fontSize: 14,
+                  textAlign: 'left',
+                  cursor: 'pointer',
+                }}
+              >
+                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  Switch group · {active?.name || 'Family'}
+                </span>
+                <span style={{ color: muted, flexShrink: 0 }}>{pickerOpen ? '▴' : '▾'}</span>
+              </button>
+              {pickerOpen ? (
+                <div style={{
+                  position: 'absolute',
+                  zIndex: 40,
+                  top: 'calc(100% + 6px)',
+                  left: 0,
+                  right: 0,
+                  borderRadius: 16,
+                  border: '1px solid rgba(148,163,184,0.28)',
+                  background: '#0b1220',
+                  boxShadow: '0 18px 40px rgba(0,0,0,0.45)',
+                  overflow: 'hidden',
+                }}
+                >
+                  {groups.map((group) => {
+                    const selected = group.id === active?.id;
+                    return (
+                      <button
+                        key={group.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveId(group.id);
+                          setPickerOpen(false);
+                        }}
+                        style={{
+                          width: '100%',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 10,
+                          padding: '14px 14px',
+                          border: 'none',
+                          borderBottom: '1px solid rgba(148,163,184,0.12)',
+                          background: selected ? 'rgba(34,211,238,0.12)' : 'transparent',
+                          color: ink,
+                          fontWeight: selected ? 800 : 600,
+                          fontSize: 14,
+                          textAlign: 'left',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {group.pinned ? '★ ' : ''}{group.name || 'Family'}
+                        </span>
+                        <span style={{ fontSize: 12, color: muted, flexShrink: 0 }}>
+                          {(group.members || []).length}p
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </header>
 
         {notice ? (
-          <div style={{ padding: '10px 12px', borderRadius: 14, background: `${theme.orange || '#fb923c'}18`, color: theme.textHeading || '#f8fafc', fontSize: 13 }}>{notice}</div>
+          <div style={{ padding: '10px 12px', borderRadius: 14, background: 'rgba(251,146,60,0.16)', border: '1px solid rgba(251,146,60,0.35)', color: ink, fontSize: 13 }}>
+            {notice}
+          </div>
         ) : null}
 
         {menuOpen ? (
-          <section style={{ borderRadius: 20, border: `1px solid ${theme.cardBorder || 'rgba(148,163,184,0.22)'}`, background: 'rgba(15,23,42,0.72)', padding: 12, display: 'grid', gap: 10 }}>
-            {!groups.length ? (
-              <button type="button" disabled={busy === 'create'} onClick={createGroup} style={{ ...chip(theme, true), height: 40 }}>
-                Create Family group
-              </button>
-            ) : (
-              <div style={{ display: 'grid', gap: 8 }}>
-                <div style={{ fontSize: 12, fontWeight: 800, color: theme.textMuted || '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                  All groups
-                </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {groups.map((group) => (
-                    <button
-                      key={group.id}
-                      type="button"
-                      onClick={() => setActiveId(group.id)}
-                      style={{ ...chip(theme, group.id === active?.id), whiteSpace: 'nowrap' }}
-                    >
-                      {group.pinned ? '★ ' : ''}{group.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {active ? (
-                <>
-                  <button type="button" onClick={shareGroup} style={{ ...chip(theme, true), display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <ShareIcon />
-                    Share
-                  </button>
-                  <button type="button" onClick={() => setShowAdd((v) => !v)} style={chip(theme, showAdd)}>People</button>
-                  <button type="button" onClick={pinGroup} style={chip(theme, active.pinned)}>{active.pinned ? 'Pinned' : 'Pin'}</button>
-                  <button type="button" onClick={() => setShowSetup((v) => !v)} style={chip(theme, showSetup)}>Watch</button>
-                </>
-              ) : null}
-            </div>
-
-            <div style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-              <input
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="New group"
-                style={{
-                  height: 36,
-                  borderRadius: 999,
-                  border: `1px solid ${theme.cardBorder || 'rgba(148,163,184,0.28)'}`,
-                  background: 'rgba(2,6,23,0.55)',
-                  color: theme.textHeading || '#f8fafc',
-                  padding: '0 12px',
-                  width: 130,
-                }}
-              />
-              <button type="button" disabled={busy === 'create'} onClick={createGroup} style={chip(theme)}>+ Add</button>
-            </div>
-
-            {showAdd && active ? (
-              <div style={{ display: 'grid', gap: 10 }}>
-                <div style={{ fontWeight: 800 }}>Add people</div>
-                <input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search friends or type a username"
+          <section style={{
+            borderRadius: 22,
+            border: '1px solid rgba(148,163,184,0.22)',
+            background: 'linear-gradient(180deg, rgba(30,41,59,0.96), rgba(2,6,23,0.98))',
+            padding: 14,
+            display: 'grid',
+            gap: 12,
+            boxShadow: '0 16px 36px rgba(0,0,0,0.35)',
+          }}
+          >
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
+              {[
+                { id: 'actions', label: 'Home' },
+                { id: 'people', label: 'People' },
+                { id: 'watch', label: 'Watch' },
+                { id: 'create', label: 'New' },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setManageTab(tab.id)}
                   style={{
-                    height: 40,
-                    borderRadius: 12,
-                    border: `1px solid ${theme.cardBorder || 'rgba(148,163,184,0.28)'}`,
-                    background: 'rgba(2,6,23,0.55)',
-                    color: theme.textHeading || '#f8fafc',
-                    padding: '0 12px',
+                    border: manageTab === tab.id ? '1px solid rgba(34,211,238,0.45)' : '1px solid rgba(148,163,184,0.18)',
+                    background: manageTab === tab.id ? 'rgba(34,211,238,0.16)' : 'rgba(15,23,42,0.65)',
+                    color: ink,
+                    borderRadius: 14,
+                    padding: '10px 6px',
+                    fontWeight: 800,
+                    fontSize: 12,
+                    cursor: 'pointer',
                   }}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {manageTab === 'actions' && active ? (
+              <div style={{ display: 'grid', gap: 8 }}>
+                <ManageRow
+                  title="Share invite"
+                  subtitle="Send this group link"
+                  onClick={shareGroup}
+                  accent
+                  icon={<ShareIcon color="#042f2e" />}
                 />
-                <button type="button" onClick={addByUsername} style={chip(theme)}>Add username</button>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  {filteredFriends.map((friend) => (
-                    <button key={friend.userId} type="button" onClick={() => addFriend(friend)} style={{ ...chip(theme), display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                      <StepAvatar user={friend} size={22} theme={theme} />
-                      {friend.displayName}
-                    </button>
-                  ))}
-                  {!friendsLoaded ? <div style={{ color: theme.textMuted || '#94a3b8', fontSize: 13 }}>Loading friends…</div> : null}
-                  {friendsLoaded && !filteredFriends.length ? <div style={{ color: theme.textMuted || '#94a3b8', fontSize: 13 }}>No friends yet. Add them in Chat first.</div> : null}
-                </div>
-                <div style={{ display: 'flex', gap: 8, overflowX: 'auto' }}>
+                <ManageRow
+                  title={active.pinned ? 'Pinned on Home' : 'Pin on Home'}
+                  subtitle="Keep this Family easy to open"
+                  onClick={pinGroup}
+                />
+                {!status?.connected ? (
+                  <ManageRow
+                    title="Connect Google Fit"
+                    subtitle="Pull steps from your watch"
+                    onClick={connectFit}
+                    accent
+                  />
+                ) : null}
+              </div>
+            ) : null}
+
+            {manageTab === 'people' && active ? (
+              <div style={{ display: 'grid', gap: 10 }}>
+                <div style={{ fontSize: 13, fontWeight: 800, color: ink }}>People in {active.name}</div>
+                <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 2 }}>
                   {(active.members || []).map((member) => (
-                    <div key={member.userId} style={{ ...chip(theme), display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                    <div key={member.userId} style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      borderRadius: 999,
+                      border: '1px solid rgba(148,163,184,0.22)',
+                      background: 'rgba(15,23,42,0.8)',
+                      color: ink,
+                      padding: '8px 10px',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      whiteSpace: 'nowrap',
+                    }}
+                    >
                       <StepAvatar user={member} size={22} theme={theme} />
                       {member.userId === uid ? 'You' : member.displayName}
                       {member.userId !== uid ? (
-                        <button type="button" onClick={() => removeMember(member)} style={{ border: 'none', background: 'transparent', color: theme.textMuted || '#94a3b8', cursor: 'pointer' }}>×</button>
+                        <button type="button" onClick={() => removeMember(member)} style={{ border: 'none', background: 'transparent', color: muted, cursor: 'pointer', fontSize: 16, lineHeight: 1 }}>×</button>
                       ) : null}
                     </div>
                   ))}
                 </div>
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search friends or type a username"
+                  style={fieldStyle()}
+                />
+                <button type="button" onClick={addByUsername} style={pillBtn(true)}>Add username</button>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {filteredFriends.map((friend) => (
+                    <button key={friend.userId} type="button" onClick={() => addFriend(friend)} style={{ ...pillBtn(false), display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      <StepAvatar user={friend} size={22} theme={theme} />
+                      {friend.displayName}
+                    </button>
+                  ))}
+                  {!friendsLoaded ? <div style={{ color: muted, fontSize: 13 }}>Loading friends…</div> : null}
+                  {friendsLoaded && !filteredFriends.length ? <div style={{ color: muted, fontSize: 13 }}>No friends yet. Add them in Chat first.</div> : null}
+                </div>
               </div>
             ) : null}
 
-            {showSetup || !status?.connected ? (
-              <div style={{ display: 'grid', gap: 8, fontSize: 13, color: theme.textSecondary || '#cbd5e1', lineHeight: 1.55 }}>
-                <div style={{ fontWeight: 800, fontSize: 15 }}>Watch setup</div>
+            {manageTab === 'watch' ? (
+              <div style={{ display: 'grid', gap: 10, fontSize: 13, color: muted, lineHeight: 1.55 }}>
+                <div style={{ fontWeight: 800, fontSize: 15, color: ink }}>Watch setup</div>
                 <div>Connect Google Fit with the same Google account as Samsung Health or NoiseFit.</div>
-                <button type="button" disabled={busy === 'fit'} onClick={connectFit} style={chip(theme, true)}>
+                <button type="button" disabled={busy === 'fit'} onClick={connectFit} style={pillBtn(true)}>
                   {status?.connected ? 'Google Fit connected' : 'Connect Google Fit'}
                 </button>
                 {status?.connected ? (
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                     {WATCHES.map((watch) => (
-                      <button key={watch.id} type="button" onClick={() => setWatch(watch.id)} style={chip(theme, status?.watchType === watch.id)}>{watch.label}</button>
+                      <button key={watch.id} type="button" onClick={() => setWatch(watch.id)} style={pillBtn(status?.watchType === watch.id)}>
+                        {watch.label}
+                      </button>
                     ))}
                   </div>
                 ) : null}
+              </div>
+            ) : null}
+
+            {manageTab === 'create' || !groups.length ? (
+              <div style={{ display: 'grid', gap: 10 }}>
+                <div style={{ fontSize: 13, fontWeight: 800, color: ink }}>Create a Family group</div>
+                <input
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="e.g. Family on wheels"
+                  style={fieldStyle()}
+                />
+                <button type="button" disabled={busy === 'create'} onClick={createGroup} style={pillBtn(true)}>
+                  {busy === 'create' ? 'Creating…' : 'Create group'}
+                </button>
               </div>
             ) : null}
           </section>
         ) : null}
 
         {boardLoading && !board ? (
-          <p style={{ color: theme.textSecondary || '#cbd5e1', margin: 0 }}>Loading Family stats…</p>
+          <p style={{ color: muted, margin: 0 }}>Loading Family stats…</p>
         ) : (
           <GroupBoardView
             members={members}
@@ -585,6 +683,79 @@ export function FriendsDashboard({ user, theme, apiBase, isNarrow }) {
       </div>
     </div>
   );
+}
+
+function ManageRow({ title, subtitle, onClick, accent = false, icon = null }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: 12,
+        width: '100%',
+        textAlign: 'left',
+        border: accent ? '1px solid rgba(34,211,238,0.4)' : '1px solid rgba(148,163,184,0.18)',
+        background: accent ? 'linear-gradient(135deg, #22d3ee, #38bdf8)' : 'rgba(15,23,42,0.85)',
+        color: accent ? '#042f2e' : '#f8fafc',
+        borderRadius: 16,
+        padding: '14px 14px',
+        cursor: 'pointer',
+      }}
+    >
+      {icon ? (
+        <span style={{
+          width: 34,
+          height: 34,
+          borderRadius: 12,
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: accent ? 'rgba(2,6,23,0.12)' : 'rgba(34,211,238,0.12)',
+          flexShrink: 0,
+        }}
+        >
+          {icon}
+        </span>
+      ) : null}
+      <span style={{ minWidth: 0, flex: 1 }}>
+        <span style={{ display: 'block', fontWeight: 900, fontSize: 14 }}>{title}</span>
+        {subtitle ? <span style={{ display: 'block', marginTop: 2, fontSize: 12, opacity: 0.8, fontWeight: 600 }}>{subtitle}</span> : null}
+      </span>
+      <span style={{ fontSize: 18, opacity: 0.7, flexShrink: 0 }}>›</span>
+    </button>
+  );
+}
+
+function fieldStyle() {
+  return {
+    height: 44,
+    borderRadius: 14,
+    border: '1px solid rgba(148,163,184,0.28)',
+    background: '#0b1220',
+    color: '#f8fafc',
+    WebkitTextFillColor: '#f8fafc',
+    caretColor: '#f8fafc',
+    padding: '0 14px',
+    fontSize: 14,
+    fontWeight: 600,
+    width: '100%',
+  };
+}
+
+function pillBtn(active = false) {
+  return {
+    border: active ? '1px solid rgba(34,211,238,0.45)' : '1px solid rgba(148,163,184,0.22)',
+    background: active ? 'rgba(34,211,238,0.18)' : 'rgba(15,23,42,0.88)',
+    color: '#f8fafc',
+    borderRadius: 999,
+    padding: '10px 14px',
+    fontWeight: 800,
+    fontSize: 12,
+    cursor: 'pointer',
+    flexShrink: 0,
+  };
 }
 
 export function PinnedFriendsHome({ user, theme, apiBase, onOpenFriends, fitStats = null }) {
@@ -685,15 +856,3 @@ function StepStat({ label, value, theme }) {
   );
 }
 
-function chip(theme, active = false) {
-  return {
-    border: `1px solid ${active ? (theme.blue || '#38bdf8') : (theme.cardBorder || 'rgba(148,163,184,0.28)')}`,
-    background: active ? `${theme.blue || '#38bdf8'}22` : (theme.cardBg || 'rgba(15,23,42,0.85)'),
-    color: theme.textHeading || '#f8fafc',
-    borderRadius: 999,
-    padding: '8px 12px',
-    fontWeight: 800,
-    fontSize: 12,
-    cursor: 'pointer',
-  };
-}

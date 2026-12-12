@@ -2889,6 +2889,20 @@ export default function Dashboard() {
             linear-gradient(180deg, rgba(30,41,59,0.96), rgba(15,23,42,0.98)) !important;
           border-color: rgba(167,139,250,0.28) !important;
         }
+        .dashboard-tab-surface--friends {
+          background: transparent !important;
+          border: none !important;
+          box-shadow: none !important;
+          transform: none !important;
+          overflow: visible !important;
+        }
+        .dashboard-tab-surface--friends::before {
+          display: none !important;
+        }
+        .dashboard-tab-surface--friends:hover {
+          transform: none !important;
+          box-shadow: none !important;
+        }
         .dashboard-tab-surface-head {
           display: flex;
           justify-content: space-between;
@@ -4026,8 +4040,8 @@ export default function Dashboard() {
         </section>
 
         <section
-          style={{ display: activeTab === 'friends' ? 'grid' : 'none', borderRadius: '28px', border: 'none', background: 'transparent', padding: 0, boxShadow: 'none', overflow: 'hidden' }}
-          className="dashboard-panel dashboard-tab-surface"
+          style={{ display: activeTab === 'friends' ? 'grid' : 'none', borderRadius: '28px', border: 'none', background: 'transparent', padding: 0, boxShadow: 'none', overflow: 'visible' }}
+          className="dashboard-panel dashboard-tab-surface dashboard-tab-surface--friends"
         >
           <FriendsDashboard user={user} theme={theme} apiBase={API_BASE} isNarrow={isNarrowScreen} />
         </section>
