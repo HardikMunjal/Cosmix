@@ -4,27 +4,49 @@ const { Pool } = require('pg');
 
 const DATABASE_URL = process.env.DATABASE_URL || '';
 
+/** Scoring: intake costs points; a clean day earns points. */
+export const HARBOR_SCORING = {
+  cgtPerUnit: -10,
+  whiskyPer10ml: -1,
+  cleanDayBonus: 25,
+};
+
 type HarborDay = {
   date: string;
-  marks: number;
-  poursMl: number;
+  cgt: number;
+  whiskyMl: number;
   note: string;
+  points: number;
+  cgtPoints: number;
+  whiskyPoints: number;
+  cleanBonus: number;
+  isClean: boolean;
   updatedAt: string;
+};
+
+type RangeSum = {
+  cgt: number;
+  whiskyMl: number;
+  points: number;
+  daysLogged: number;
+  cleanDays: number;
 };
 
 type HarborStats = {
   today: HarborDay | null;
-  week: { marks: number; poursMl: number; daysLogged: number; clearDays: number };
-  priorWeek: { marks: number; poursMl: number };
-  month: { marks: number; poursMl: number; daysLogged: number; clearDays: number };
-  priorMonth: { marks: number; poursMl: number };
-  streakClearDays: number;
-  bestClearStreak: number;
-  weeklySeries: Array<{ week: string; label: string; marks: number; poursMl: number }>;
-  dailySeries: Array<{ date: string; marks: number; poursMl: number }>;
+  week: RangeSum;
+  priorWeek: RangeSum;
+  month: RangeSum;
+  priorMonth: RangeSum;
+  streakCleanDays: number;
+  bestCleanStreak: number;
+  weeklySeries: Array<{ week: string; label: string; cgt: number; whiskyMl: number; points: number }>;
+  dailySeries: Array<{ date: string; cgt: number; whiskyMl: number; points: number }>;
   taperHint: string;
-  weekDeltaMarks: number;
-  weekDeltaPours: number;
+  weekDeltaCgt: number;
+  weekDeltaWhisky: number;
+  weekDeltaPoints: number;
+  scoring: typeof HARBOR_SCORING;
 };
 
 function isoDate(d: Date): string {
@@ -44,6 +66,18 @@ function addDays(d: Date, n: number): Date {
   return x;
 }
 
+function scoreDay(cgt: number, whiskyMl: number) {
+  const cgtCount = Math.max(0, Math.round(Number(cgt) || 0));
+  const whisky = Math.max(0, Number(whiskyMl) || 0);
+  const isClean = cgtCount <= 0 && whisky <= 0;
+  const cgtPoints = cgtCount * HARBOR_SCORING.cgtPerUnit;
+  const whiskyUnits = Math.ceil(whisky / 10);
+  const whiskyPoints = whisky > 0 ? whiskyUnits * HARBOR_SCORING.whiskyPer10ml : 0;
+  const cleanBonus = isClean ? HARBOR_SCORING.cleanDayBonus : 0;
+  const points = Number((cgtPoints + whiskyPoints + cleanBonus).toFixed(1));
+  return { cgt: cgtCount, whiskyMl: Number(whisky.toFixed(1)), points, cgtPoints, whiskyPoints, cleanBonus, isClean };
+}
+
 @Injectable()
 export class HarborService {
   private pool: any = null;
@@ -53,7 +87,6 @@ export class HarborService {
     const id = String(userId || '').trim().toLowerCase();
     if (!id) return false;
     if (id === 'usr-hardi' || id === 'hardi') return true;
-    // Legacy numeric ids that still map to Hardi's account username in auth.
     if (id.endsWith('-hardi')) return true;
     return false;
   }
@@ -120,10 +153,12 @@ export class HarborService {
   }
 
   private normalizeDay(raw: any): HarborDay {
+    const cgt = Math.max(0, Math.round(Number(raw.marks ?? raw.cgt) || 0));
+    const whiskyMl = Math.max(0, Number(raw.pours_ml ?? raw.whiskyMl ?? raw.poursMl) || 0);
+    const scored = scoreDay(cgt, whiskyMl);
     return {
       date: this.toIsoDay(raw.day ?? raw.date),
-      marks: Math.max(0, Math.round(Number(raw.marks) || 0)),
-      poursMl: Math.max(0, Number(raw.pours_ml ?? raw.poursMl) || 0),
+      ...scored,
       note: String(raw.note || '').slice(0, 280),
       updatedAt: raw.updated_at ? new Date(raw.updated_at).toISOString() : new Date().toISOString(),
     };
@@ -146,7 +181,14 @@ export class HarborService {
 
   async upsertDay(
     userId: string,
-    body: { date?: string; marks?: number; poursMl?: number; note?: string },
+    body: {
+      date?: string;
+      cgt?: number;
+      whiskyMl?: number;
+      marks?: number;
+      poursMl?: number;
+      note?: string;
+    },
   ): Promise<HarborDay> {
     this.assertAllowed(userId);
     const pool = await this.getPool();
@@ -155,8 +197,11 @@ export class HarborService {
     const date = String(body.date || isoDate(new Date())).slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Invalid date');
 
-    const marks = Math.max(0, Math.min(200, Math.round(Number(body.marks) || 0)));
-    const poursMl = Math.max(0, Math.min(5000, Math.round((Number(body.poursMl) || 0) * 10) / 10));
+    const cgt = Math.max(0, Math.min(200, Math.round(Number(body.cgt ?? body.marks) || 0)));
+    const whiskyMl = Math.max(
+      0,
+      Math.min(5000, Math.round((Number(body.whiskyMl ?? body.poursMl) || 0) * 10) / 10),
+    );
     const note = String(body.note || '').slice(0, 280);
 
     const result = await pool.query(
@@ -168,7 +213,7 @@ export class HarborService {
          note = EXCLUDED.note,
          updated_at = NOW()
        RETURNING to_char(day, 'YYYY-MM-DD') AS day, marks, pours_ml, note, updated_at`,
-      [userId, date, marks, poursMl, note],
+      [userId, date, cgt, whiskyMl, note],
     );
     return this.normalizeDay(result.rows[0]);
   }
@@ -182,11 +227,12 @@ export class HarborService {
     return { ok: true };
   }
 
-  private sumRange(byDate: Map<string, HarborDay>, from: string, to: string) {
-    let marks = 0;
-    let poursMl = 0;
+  private sumRange(byDate: Map<string, HarborDay>, from: string, to: string): RangeSum {
+    let cgt = 0;
+    let whiskyMl = 0;
+    let points = 0;
     let daysLogged = 0;
-    let clearDays = 0;
+    let cleanDays = 0;
     const cursor = new Date(`${from}T12:00:00`);
     const end = new Date(`${to}T12:00:00`);
     while (cursor <= end) {
@@ -194,24 +240,32 @@ export class HarborService {
       const row = byDate.get(key);
       if (row) {
         daysLogged += 1;
-        marks += row.marks;
-        poursMl += row.poursMl;
-        if (row.marks <= 0 && row.poursMl <= 0) clearDays += 1;
+        cgt += row.cgt;
+        whiskyMl += row.whiskyMl;
+        points += row.points;
+        if (row.isClean) cleanDays += 1;
       }
       cursor.setDate(cursor.getDate() + 1);
     }
-    return { marks, poursMl: Number(poursMl.toFixed(1)), daysLogged, clearDays };
+    return {
+      cgt,
+      whiskyMl: Number(whiskyMl.toFixed(1)),
+      points: Number(points.toFixed(1)),
+      daysLogged,
+      cleanDays,
+    };
   }
 
-  private buildTaperHint(weekMarks: number, priorMarks: number, weekPours: number, priorPours: number, streak: number): string {
-    if (streak >= 7) return `Clear streak: ${streak} days. Keep the harbor quiet.`;
-    if (weekMarks < priorMarks || weekPours < priorPours) {
-      return 'Drift is down vs last week — lock in one quieter day next.';
+  private buildTaperHint(week: RangeSum, prior: RangeSum, streak: number): string {
+    if (streak >= 7) return `Clean streak: ${streak} days. Keep stacking +${HARBOR_SCORING.cleanDayBonus} point days.`;
+    if (week.points > prior.points) return 'Points are up vs last week — fewer hits, more clean days.';
+    if (week.cgt === 0 && week.whiskyMl === 0) return 'This week is clean so far. Protect the streak.';
+    if (week.cgt < prior.cgt || week.whiskyMl < prior.whiskyMl) {
+      return 'Intake is lower than last week. Aim for one more clean day.';
     }
-    if (weekMarks === 0 && weekPours === 0) return 'This week is clear so far. Protect the streak.';
-    const markTarget = Math.max(0, weekMarks - 1);
-    const pourTarget = Math.max(0, Number((weekPours * 0.85).toFixed(0)));
-    return `Next week aim: marks ≤ ${markTarget}, pours ≤ ${pourTarget} ml. Small cuts compound.`;
+    const cgtTarget = Math.max(0, week.cgt - 1);
+    const whiskyTarget = Math.max(0, Number((week.whiskyMl * 0.85).toFixed(0)));
+    return `Next week aim: CGT ≤ ${cgtTarget}, whisky ≤ ${whiskyTarget} ml.`;
   }
 
   async getSnapshot(userId: string): Promise<{ allowed: true; days: HarborDay[]; stats: HarborStats }> {
@@ -235,25 +289,22 @@ export class HarborService {
     const month = this.sumRange(byDate, monthStart, today);
     const priorMonth = this.sumRange(byDate, priorMonthStart, priorMonthEnd);
 
-    let streakClearDays = 0;
+    let streakCleanDays = 0;
     for (let i = 0; i < 400; i += 1) {
       const key = isoDate(addDays(new Date(), -i));
       const row = byDate.get(key);
-      if (!row) {
-        if (i === 0) break;
-        break;
-      }
-      if (row.marks <= 0 && row.poursMl <= 0) streakClearDays += 1;
+      if (!row) break;
+      if (row.isClean) streakCleanDays += 1;
       else break;
     }
 
-    let bestClearStreak = 0;
+    let bestCleanStreak = 0;
     let run = 0;
     const chronological = [...days].sort((a, b) => a.date.localeCompare(b.date));
     chronological.forEach((row) => {
-      if (row.marks <= 0 && row.poursMl <= 0) {
+      if (row.isClean) {
         run += 1;
-        bestClearStreak = Math.max(bestClearStreak, run);
+        bestCleanStreak = Math.max(bestCleanStreak, run);
       } else {
         run = 0;
       }
@@ -269,8 +320,9 @@ export class HarborService {
       weeklySeries.push({
         week: key,
         label: start.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
-        marks: sum.marks,
-        poursMl: sum.poursMl,
+        cgt: sum.cgt,
+        whiskyMl: sum.whiskyMl,
+        points: sum.points,
       });
     }
 
@@ -280,24 +332,27 @@ export class HarborService {
       const row = byDate.get(key);
       dailySeries.push({
         date: key,
-        marks: row?.marks || 0,
-        poursMl: row?.poursMl || 0,
+        cgt: row?.cgt || 0,
+        whiskyMl: row?.whiskyMl || 0,
+        points: row?.points || 0,
       });
     }
 
     const stats: HarborStats = {
       today: byDate.get(today) || null,
       week,
-      priorWeek: { marks: priorWeek.marks, poursMl: priorWeek.poursMl },
+      priorWeek,
       month,
-      priorMonth: { marks: priorMonth.marks, poursMl: priorMonth.poursMl },
-      streakClearDays,
-      bestClearStreak,
+      priorMonth,
+      streakCleanDays,
+      bestCleanStreak,
       weeklySeries,
       dailySeries,
-      taperHint: this.buildTaperHint(week.marks, priorWeek.marks, week.poursMl, priorWeek.poursMl, streakClearDays),
-      weekDeltaMarks: week.marks - priorWeek.marks,
-      weekDeltaPours: Number((week.poursMl - priorWeek.poursMl).toFixed(1)),
+      taperHint: this.buildTaperHint(week, priorWeek, streakCleanDays),
+      weekDeltaCgt: week.cgt - priorWeek.cgt,
+      weekDeltaWhisky: Number((week.whiskyMl - priorWeek.whiskyMl).toFixed(1)),
+      weekDeltaPoints: Number((week.points - priorWeek.points).toFixed(1)),
+      scoring: HARBOR_SCORING,
     };
 
     return { allowed: true, days, stats };

@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DepthBars, DepthMetric } from './RunningModernCharts';
 
+const DEFAULT_SCORING = {
+  cgtPerUnit: -10,
+  whiskyPer10ml: -1,
+  cleanDayBonus: 25,
+};
+
 function todayIso() {
   return new Date().toISOString().slice(0, 10);
 }
@@ -12,17 +18,41 @@ function fmtDelta(n, unit = '') {
   return `${sign}${v}${unit ? ` ${unit}` : ''}`;
 }
 
+function previewPoints(cgt, whiskyMl, scoring = DEFAULT_SCORING) {
+  const c = Math.max(0, Math.round(Number(cgt) || 0));
+  const w = Math.max(0, Number(whiskyMl) || 0);
+  const clean = c <= 0 && w <= 0;
+  const cgtPoints = c * Number(scoring.cgtPerUnit || -10);
+  const whiskyPoints = w > 0 ? Math.ceil(w / 10) * Number(scoring.whiskyPer10ml || -1) : 0;
+  const cleanBonus = clean ? Number(scoring.cleanDayBonus || 25) : 0;
+  return {
+    points: Number((cgtPoints + whiskyPoints + cleanBonus).toFixed(1)),
+    cgtPoints,
+    whiskyPoints,
+    cleanBonus,
+    clean,
+  };
+}
+
 export function HarborPanel({ theme, userId, apiBase = '' }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [snapshot, setSnapshot] = useState(null);
   const [date, setDate] = useState(todayIso());
-  const [marks, setMarks] = useState(0);
-  const [poursMl, setPoursMl] = useState(0);
+  const [cgt, setCgt] = useState(0);
+  const [whiskyMl, setWhiskyMl] = useState(0);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
 
   const base = String(apiBase || '').replace(/\/$/, '');
+  const scoring = snapshot?.stats?.scoring || DEFAULT_SCORING;
+  const live = useMemo(() => previewPoints(cgt, whiskyMl, scoring), [cgt, whiskyMl, scoring]);
+
+  const applyDay = (day) => {
+    setCgt(day?.cgt || 0);
+    setWhiskyMl(day?.whiskyMl || 0);
+    setNote(day?.note || '');
+  };
 
   const load = useCallback(async () => {
     if (!userId) return;
@@ -41,14 +71,10 @@ export function HarborPanel({ theme, userId, apiBase = '' }) {
       const today = payload?.stats?.today;
       if (today) {
         setDate(today.date);
-        setMarks(today.marks || 0);
-        setPoursMl(today.poursMl || 0);
-        setNote(today.note || '');
+        applyDay(today);
       } else {
         setDate(todayIso());
-        setMarks(0);
-        setPoursMl(0);
-        setNote('');
+        applyDay(null);
       }
     } catch (err) {
       setError(err.message || 'Load failed');
@@ -64,17 +90,8 @@ export function HarborPanel({ theme, userId, apiBase = '' }) {
   useEffect(() => {
     if (!snapshot?.days) return;
     const match = (snapshot.days || []).find((d) => d.date === date);
-    if (match) {
-      setMarks(match.marks || 0);
-      setPoursMl(match.poursMl || 0);
-      setNote(match.note || '');
-    } else if (date === todayIso() && snapshot.stats?.today) {
-      // keep
-    } else if (!(snapshot.days || []).some((d) => d.date === date)) {
-      setMarks(0);
-      setPoursMl(0);
-      setNote('');
-    }
+    if (match) applyDay(match);
+    else if (!(snapshot.days || []).some((d) => d.date === date)) applyDay(null);
   }, [date]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async () => {
@@ -87,8 +104,8 @@ export function HarborPanel({ theme, userId, apiBase = '' }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           date,
-          marks: Number(marks) || 0,
-          poursMl: Number(poursMl) || 0,
+          cgt: Number(cgt) || 0,
+          whiskyMl: Number(whiskyMl) || 0,
           note: String(note || '').slice(0, 280),
         }),
       });
@@ -99,6 +116,7 @@ export function HarborPanel({ theme, userId, apiBase = '' }) {
       if (!res.ok) throw new Error('Save failed');
       const payload = await res.json();
       setSnapshot(payload);
+      if (payload?.day) applyDay(payload.day);
     } catch (err) {
       setError(err.message || 'Save failed');
     } finally {
@@ -106,22 +124,30 @@ export function HarborPanel({ theme, userId, apiBase = '' }) {
     }
   };
 
-  const bumpMarks = (delta) => setMarks((v) => Math.max(0, Math.min(200, Number(v || 0) + delta)));
-  const bumpPours = (delta) => setPoursMl((v) => Math.max(0, Math.min(5000, Number((Number(v || 0) + delta).toFixed(0)))));
+  const bumpCgt = (delta) => setCgt((v) => Math.max(0, Math.min(200, Number(v || 0) + delta)));
+  const bumpWhisky = (delta) => setWhiskyMl((v) => Math.max(0, Math.min(5000, Number((Number(v || 0) + delta).toFixed(0)))));
 
   const stats = snapshot?.stats;
-  const weekBars = useMemo(
+  const weekCgtBars = useMemo(
     () => (stats?.weeklySeries || []).map((row) => ({
       label: row.label,
-      value: row.marks,
+      value: row.cgt,
       isCurrent: row.week === (stats?.weeklySeries || []).slice(-1)[0]?.week,
     })),
     [stats],
   );
-  const pourBars = useMemo(
+  const weekWhiskyBars = useMemo(
     () => (stats?.weeklySeries || []).map((row) => ({
       label: row.label,
-      value: row.poursMl,
+      value: row.whiskyMl,
+      isCurrent: row.week === (stats?.weeklySeries || []).slice(-1)[0]?.week,
+    })),
+    [stats],
+  );
+  const weekPointsBars = useMemo(
+    () => (stats?.weeklySeries || []).map((row) => ({
+      label: row.label,
+      value: row.points,
       isCurrent: row.week === (stats?.weeklySeries || []).slice(-1)[0]?.week,
     })),
     [stats],
@@ -147,23 +173,54 @@ export function HarborPanel({ theme, userId, apiBase = '' }) {
       <div style={card}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'baseline' }}>
           <div>
-            <div style={{ fontSize: 12, letterSpacing: 0.08, textTransform: 'uppercase', color: theme.textMuted, fontWeight: 700 }}>Private</div>
+            <div style={{ fontSize: 12, letterSpacing: 0.08, textTransform: 'uppercase', color: theme.textMuted, fontWeight: 700 }}>Private · Hardi only</div>
             <div style={{ fontSize: 22, fontWeight: 800, color: theme.text }}>Harbor</div>
-            <div style={{ fontSize: 13, color: theme.textMuted, marginTop: 4 }}>Quiet taper log — marks & pours. Only you.</div>
+            <div style={{ fontSize: 13, color: theme.textMuted, marginTop: 4 }}>
+              Track CGT + whisky. Intake costs points; clean days earn +{scoring.cleanDayBonus}.
+            </div>
           </div>
           <div style={{ fontSize: 12, color: theme.textMuted, maxWidth: 280, textAlign: 'right' }}>{stats?.taperHint}</div>
         </div>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 10 }} className="sport-4col">
-        <DepthMetric label="Clear streak" value={`${stats?.streakClearDays || 0}d`} sub={`best ${stats?.bestClearStreak || 0}d`} accent={theme.green || '#22c55e'} theme={theme} />
-        <DepthMetric label="This week marks" value={String(stats?.week?.marks || 0)} sub={fmtDelta(stats?.weekDeltaMarks)} accent={theme.orange || '#f97316'} theme={theme} />
-        <DepthMetric label="This week pours" value={`${stats?.week?.poursMl || 0}`} sub={`${fmtDelta(stats?.weekDeltaPours)} ml`} accent={theme.blue || '#38bdf8'} theme={theme} />
-        <DepthMetric label="This month" value={`${stats?.month?.marks || 0} / ${stats?.month?.poursMl || 0}`} sub="marks / ml" accent={theme.purple || '#a855f7'} theme={theme} />
+        <DepthMetric
+          label="Week points"
+          value={fmtDelta(stats?.week?.points || 0)}
+          sub={fmtDelta(stats?.weekDeltaPoints, 'vs last')}
+          accent={(stats?.week?.points || 0) >= 0 ? (theme.green || '#22c55e') : (theme.red || '#f87171')}
+          theme={theme}
+        />
+        <DepthMetric
+          label="Clean streak"
+          value={`${stats?.streakCleanDays || 0}d`}
+          sub={`best ${stats?.bestCleanStreak || 0}d`}
+          accent={theme.green || '#22c55e'}
+          theme={theme}
+        />
+        <DepthMetric
+          label="Week CGT"
+          value={String(stats?.week?.cgt || 0)}
+          sub={fmtDelta(stats?.weekDeltaCgt)}
+          accent={theme.orange || '#f97316'}
+          theme={theme}
+        />
+        <DepthMetric
+          label="Week whisky"
+          value={`${stats?.week?.whiskyMl || 0} ml`}
+          sub={fmtDelta(stats?.weekDeltaWhisky, 'ml')}
+          accent={theme.blue || '#38bdf8'}
+          theme={theme}
+        />
       </div>
 
       <div style={card}>
-        <div style={{ fontWeight: 700, marginBottom: 12, color: theme.text }}>Log a day</div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+          <div style={{ fontWeight: 700, color: theme.text }}>Log a day</div>
+          <div style={{ fontSize: 13, fontWeight: 800, color: live.points >= 0 ? (theme.green || '#22c55e') : (theme.red || '#f87171') }}>
+            Day points: {fmtDelta(live.points)}
+          </div>
+        </div>
         <div style={{ display: 'grid', gap: 12 }}>
           <label style={{ display: 'grid', gap: 6, fontSize: 12, color: theme.textMuted }}>
             Date
@@ -172,68 +229,52 @@ export function HarborPanel({ theme, userId, apiBase = '' }) {
               value={date}
               max={todayIso()}
               onChange={(e) => setDate(e.target.value)}
-              style={{
-                background: theme.inputBg || 'rgba(2,6,23,0.55)',
-                border: `1px solid ${theme.cardBorder}`,
-                color: theme.text,
-                borderRadius: 10,
-                padding: '10px 12px',
-              }}
+              style={inputStyle(theme)}
             />
           </label>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }} className="sport-2col">
             <div>
-              <div style={{ fontSize: 12, color: theme.textMuted, marginBottom: 8 }}>Marks</div>
+              <div style={{ fontSize: 12, color: theme.textMuted, marginBottom: 8 }}>
+                CGT <span style={{ opacity: 0.75 }}>({scoring.cgtPerUnit} pts each)</span>
+              </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <button type="button" onClick={() => bumpMarks(-1)} style={btn(theme)}>-</button>
+                <button type="button" onClick={() => bumpCgt(-1)} style={btn(theme)}>-</button>
                 <input
                   type="number"
                   min={0}
                   max={200}
-                  value={marks}
-                  onChange={(e) => setMarks(Math.max(0, Number(e.target.value) || 0))}
-                  style={{
-                    width: '100%',
-                    textAlign: 'center',
-                    background: theme.inputBg || 'rgba(2,6,23,0.55)',
-                    border: `1px solid ${theme.cardBorder}`,
-                    color: theme.text,
-                    borderRadius: 10,
-                    padding: '10px 12px',
-                    fontWeight: 800,
-                    fontSize: 18,
-                  }}
+                  value={cgt}
+                  onChange={(e) => setCgt(Math.max(0, Number(e.target.value) || 0))}
+                  style={{ ...inputStyle(theme), textAlign: 'center', fontWeight: 800, fontSize: 18 }}
                 />
-                <button type="button" onClick={() => bumpMarks(1)} style={btn(theme)}>+</button>
+                <button type="button" onClick={() => bumpCgt(1)} style={btn(theme)}>+</button>
               </div>
             </div>
             <div>
-              <div style={{ fontSize: 12, color: theme.textMuted, marginBottom: 8 }}>Pours (ml)</div>
+              <div style={{ fontSize: 12, color: theme.textMuted, marginBottom: 8 }}>
+                Whisky (ml) <span style={{ opacity: 0.75 }}>({scoring.whiskyPer10ml} / 10ml)</span>
+              </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <button type="button" onClick={() => bumpPours(-30)} style={btn(theme)}>-30</button>
+                <button type="button" onClick={() => bumpWhisky(-30)} style={btn(theme)}>-30</button>
                 <input
                   type="number"
                   min={0}
                   max={5000}
                   step={10}
-                  value={poursMl}
-                  onChange={(e) => setPoursMl(Math.max(0, Number(e.target.value) || 0))}
-                  style={{
-                    width: '100%',
-                    textAlign: 'center',
-                    background: theme.inputBg || 'rgba(2,6,23,0.55)',
-                    border: `1px solid ${theme.cardBorder}`,
-                    color: theme.text,
-                    borderRadius: 10,
-                    padding: '10px 12px',
-                    fontWeight: 800,
-                    fontSize: 18,
-                  }}
+                  value={whiskyMl}
+                  onChange={(e) => setWhiskyMl(Math.max(0, Number(e.target.value) || 0))}
+                  style={{ ...inputStyle(theme), textAlign: 'center', fontWeight: 800, fontSize: 18 }}
                 />
-                <button type="button" onClick={() => bumpPours(30)} style={btn(theme)}>+30</button>
+                <button type="button" onClick={() => bumpWhisky(30)} style={btn(theme)}>+30</button>
               </div>
             </div>
+          </div>
+
+          <div style={{ fontSize: 12, color: theme.textMuted }}>
+            {live.clean
+              ? `Clean day → +${live.cleanBonus} points`
+              : `CGT ${fmtDelta(live.cgtPoints)} · whisky ${fmtDelta(live.whiskyPoints)}`}
           </div>
 
           <label style={{ display: 'grid', gap: 6, fontSize: 12, color: theme.textMuted }}>
@@ -244,13 +285,7 @@ export function HarborPanel({ theme, userId, apiBase = '' }) {
               maxLength={280}
               placeholder="Trigger, place, mood…"
               onChange={(e) => setNote(e.target.value)}
-              style={{
-                background: theme.inputBg || 'rgba(2,6,23,0.55)',
-                border: `1px solid ${theme.cardBorder}`,
-                color: theme.text,
-                borderRadius: 10,
-                padding: '10px 12px',
-              }}
+              style={inputStyle(theme)}
             />
           </label>
 
@@ -273,27 +308,31 @@ export function HarborPanel({ theme, userId, apiBase = '' }) {
             <button
               type="button"
               onClick={() => {
-                setMarks(0);
-                setPoursMl(0);
+                setCgt(0);
+                setWhiskyMl(0);
                 setNote('');
               }}
               style={btn(theme)}
             >
-              Mark clear
+              Set clean day
             </button>
           </div>
           {error ? <div style={{ color: theme.red || '#f87171', fontSize: 13 }}>{error}</div> : null}
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }} className="sport-2col">
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 12 }} className="sport-3col">
         <div style={card}>
-          <div style={{ fontWeight: 700, marginBottom: 8, color: theme.text }}>Weekly marks</div>
-          <DepthBars items={weekBars} accent={theme.orange || '#f97316'} theme={theme} unit="" />
+          <div style={{ fontWeight: 700, marginBottom: 8, color: theme.text }}>Weekly points</div>
+          <DepthBars items={weekPointsBars} accent={theme.green || '#22c55e'} theme={theme} unit="pts" />
         </div>
         <div style={card}>
-          <div style={{ fontWeight: 700, marginBottom: 8, color: theme.text }}>Weekly pours (ml)</div>
-          <DepthBars items={pourBars} accent={theme.blue || '#38bdf8'} theme={theme} unit="ml" />
+          <div style={{ fontWeight: 700, marginBottom: 8, color: theme.text }}>Weekly CGT</div>
+          <DepthBars items={weekCgtBars} accent={theme.orange || '#f97316'} theme={theme} unit="" />
+        </div>
+        <div style={card}>
+          <div style={{ fontWeight: 700, marginBottom: 8, color: theme.text }}>Weekly whisky (ml)</div>
+          <DepthBars items={weekWhiskyBars} accent={theme.blue || '#38bdf8'} theme={theme} unit="ml" />
         </div>
       </div>
 
@@ -305,7 +344,7 @@ export function HarborPanel({ theme, userId, apiBase = '' }) {
               key={row.date}
               style={{
                 display: 'grid',
-                gridTemplateColumns: '88px 1fr 1fr',
+                gridTemplateColumns: '72px 1fr 1fr auto',
                 gap: 10,
                 padding: '10px 0',
                 borderTop: i > 0 ? `1px solid ${theme.cardBorder}` : 'none',
@@ -329,8 +368,11 @@ export function HarborPanel({ theme, userId, apiBase = '' }) {
               >
                 {row.date.slice(5)}
               </button>
-              <span>{row.marks} marks</span>
-              <span>{row.poursMl} ml</span>
+              <span>{row.cgt} CGT</span>
+              <span>{row.whiskyMl} ml whisky</span>
+              <span style={{ fontWeight: 800, color: row.points >= 0 ? (theme.green || '#22c55e') : (theme.red || '#f87171') }}>
+                {fmtDelta(row.points)}
+              </span>
             </div>
           ))}
           {!snapshot?.days?.length ? (
@@ -340,10 +382,24 @@ export function HarborPanel({ theme, userId, apiBase = '' }) {
       </div>
 
       <div style={{ ...card, fontSize: 12, color: theme.textMuted }}>
-        Month vs prior: marks {stats?.month?.marks || 0} (was {stats?.priorMonth?.marks || 0}) · pours {stats?.month?.poursMl || 0} ml (was {stats?.priorMonth?.poursMl || 0} ml)
+        Month: {stats?.month?.cgt || 0} CGT · {stats?.month?.whiskyMl || 0} ml whisky · {fmtDelta(stats?.month?.points || 0)} pts
+        {' '}· clean days {stats?.month?.cleanDays || 0}
+        <br />
+        Scoring: CGT {scoring.cgtPerUnit}/each · whisky {scoring.whiskyPer10ml}/10ml · clean day +{scoring.cleanDayBonus}
       </div>
     </div>
   );
+}
+
+function inputStyle(theme) {
+  return {
+    background: theme.inputBg || 'rgba(2,6,23,0.55)',
+    border: `1px solid ${theme.cardBorder}`,
+    color: theme.text,
+    borderRadius: 10,
+    padding: '10px 12px',
+    width: '100%',
+  };
 }
 
 function btn(theme) {

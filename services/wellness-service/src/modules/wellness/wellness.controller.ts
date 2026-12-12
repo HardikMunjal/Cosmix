@@ -942,7 +942,14 @@ export class WellnessController implements OnModuleInit {
   @Put('harbor/:userId')
   async putHarbor(
     @Param('userId') userId: string,
-    @Body() body: { date?: string; marks?: number; poursMl?: number; note?: string } = {},
+    @Body() body: {
+      date?: string;
+      cgt?: number;
+      whiskyMl?: number;
+      marks?: number;
+      poursMl?: number;
+      note?: string;
+    } = {},
   ) {
     const day = await this.harborService.upsertDay(userId, body || {});
     const snapshot = await this.harborService.getSnapshot(userId);
