@@ -381,15 +381,19 @@ export function FriendsDashboard({ user, theme, apiBase, isNarrow }) {
     <div
       style={{
         margin: 0,
-        padding: '16px 14px 28px',
+        padding: isNarrow ? '12px 10px 24px' : '16px 12px 28px',
         borderRadius: 28,
         background: 'radial-gradient(120% 80% at 10% -10%, #1e293b 0%, #020617 42%, #000 100%)',
         color: ink,
         minHeight: 520,
-        overflow: 'visible',
+        width: '100%',
+        maxWidth: '100%',
+        minWidth: 0,
+        boxSizing: 'border-box',
+        overflowX: 'hidden',
       }}
     >
-      <div style={{ maxWidth: 520, width: '100%', margin: '0 auto', display: 'grid', gap: 12, position: 'relative' }}>
+      <div style={{ maxWidth: 520, width: '100%', minWidth: 0, margin: '0 auto', display: 'grid', gap: 12, position: 'relative', boxSizing: 'border-box' }}>
         <header style={{ display: 'grid', gap: 10 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
             <div style={{ minWidth: 0, flex: 1 }}>
@@ -525,7 +529,7 @@ export function FriendsDashboard({ user, theme, apiBase, isNarrow }) {
             boxShadow: '0 16px 36px rgba(0,0,0,0.35)',
           }}
           >
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6, width: '100%', minWidth: 0 }}>
               {[
                 { id: 'actions', label: 'Home' },
                 { id: 'people', label: 'People' },
@@ -541,10 +545,13 @@ export function FriendsDashboard({ user, theme, apiBase, isNarrow }) {
                     background: manageTab === tab.id ? 'rgba(34,211,238,0.16)' : 'rgba(15,23,42,0.65)',
                     color: ink,
                     borderRadius: 14,
-                    padding: '10px 6px',
+                    padding: '10px 4px',
                     fontWeight: 800,
                     fontSize: 12,
                     cursor: 'pointer',
+                    minWidth: 0,
+                    width: '100%',
+                    boxSizing: 'border-box',
                   }}
                 >
                   {tab.label}

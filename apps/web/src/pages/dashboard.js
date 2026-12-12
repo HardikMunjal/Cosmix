@@ -2894,7 +2894,11 @@ export default function Dashboard() {
           border: none !important;
           box-shadow: none !important;
           transform: none !important;
-          overflow: visible !important;
+          overflow: hidden !important;
+          padding: 0 !important;
+          width: 100% !important;
+          max-width: 100% !important;
+          min-width: 0 !important;
         }
         .dashboard-tab-surface--friends::before {
           display: none !important;
@@ -3837,6 +3841,11 @@ export default function Dashboard() {
           .dashboard-buddies-title { font-size: 18px !important; }
           .dashboard-title { font-size: 20px !important; }
           .dashboard-panel { border-radius: 18px !important; padding: 12px !important; gap: 10px !important; }
+          .dashboard-tab-surface--friends {
+            padding: 0 !important;
+            border-radius: 22px !important;
+            overflow: hidden !important;
+          }
           .dashboard-cockpit { border-radius: 18px !important; }
           .dashboard-module-grid button,
           .dashboard-market-modules button {
@@ -4040,7 +4049,7 @@ export default function Dashboard() {
         </section>
 
         <section
-          style={{ display: activeTab === 'friends' ? 'grid' : 'none', borderRadius: '28px', border: 'none', background: 'transparent', padding: 0, boxShadow: 'none', overflow: 'visible' }}
+          style={{ display: activeTab === 'friends' ? 'grid' : 'none', borderRadius: '28px', border: 'none', background: 'transparent', padding: 0, boxShadow: 'none', overflow: 'hidden', width: '100%', maxWidth: '100%', minWidth: 0 }}
           className="dashboard-panel dashboard-tab-surface dashboard-tab-surface--friends"
         >
           <FriendsDashboard user={user} theme={theme} apiBase={API_BASE} isNarrow={isNarrowScreen} />

@@ -307,6 +307,11 @@ function Slice({ children }) {
       padding: '4px 0 32px',
       marginBottom: 8,
       borderBottom: '1px solid rgba(148,163,184,0.10)',
+      width: '100%',
+      maxWidth: '100%',
+      minWidth: 0,
+      overflow: 'hidden',
+      boxSizing: 'border-box',
     }}>
       {children}
     </div>
@@ -335,8 +340,18 @@ function Ring({ value, max, color, label, size = 92, stroke = 8 }) {
   const dash = c * pct;
   const cx = size / 2;
   return (
-    <div style={{ display: 'grid', justifyItems: 'center', gap: 6, minWidth: size }}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ display: 'block', filter: `drop-shadow(0 0 10px ${hexAlpha(color, 0.35)})` }}>
+    <div style={{ display: 'grid', justifyItems: 'center', gap: 6, width: '100%', minWidth: 0, maxWidth: '100%' }}>
+      <svg
+        viewBox={`0 0 ${size} ${size}`}
+        width="100%"
+        height="auto"
+        style={{
+          display: 'block',
+          maxWidth: size,
+          aspectRatio: '1 / 1',
+          filter: `drop-shadow(0 0 10px ${hexAlpha(color, 0.35)})`,
+        }}
+      >
         <circle cx={cx} cy={cx} r={r} fill="none" stroke="rgba(148,163,184,0.14)" strokeWidth={stroke} />
         <circle
           cx={cx}
@@ -469,10 +484,15 @@ function MyKpis({ me, people, race }) {
   return (
     <section style={{
       borderRadius: 28,
-      padding: '18px 16px 20px',
+      padding: '18px 12px 20px',
       background: 'radial-gradient(120% 140% at 0% 0%, rgba(34,211,238,0.22), #101a2c 52%)',
       border: '1px solid rgba(34,211,238,0.28)',
       boxShadow: '0 18px 40px rgba(0,0,0,0.28)',
+      width: '100%',
+      maxWidth: '100%',
+      minWidth: 0,
+      boxSizing: 'border-box',
+      overflow: 'hidden',
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
         <StepAvatar user={hero} size={52} theme={DARK} rank={1} />
@@ -501,12 +521,12 @@ function MyKpis({ me, people, race }) {
           {chase}
         </div>
       ) : null}
-      <div style={{ display: 'grid', justifyItems: 'center', marginBottom: 18 }}>
+      <div style={{ display: 'grid', justifyItems: 'center', marginBottom: 18, width: '100%', minWidth: 0 }}>
         <Ring value={hero.totalSteps} max={maxTotal} color={DARK.gold} label="Total steps" size={128} stroke={11} />
         <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.04em', marginTop: -4 }}>{fmt(hero.totalSteps)}</div>
         <div style={{ fontSize: 12, color: DARK.muted }}>{raceFrom ? `From ${raceFrom}` : 'All saved steps'}</div>
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6, width: '100%', minWidth: 0 }}>
         <Ring value={hero.todaySteps} max={TODAY_GOAL} color={DARK.cyan} label="Today" />
         <Ring value={hero.weekSteps} max={WEEK_GOAL} color={DARK.violet} label="Week" />
         <Ring value={hero.monthSteps} max={MONTH_GOAL} color={DARK.orange} label="Month" />
@@ -669,7 +689,7 @@ function ScrollPlot({ height = 188, minInner = 240, yMax, yMin = 0, children }) 
   const padT = 16;
   const padB = 36;
   const padL = 10;
-  const padR = 40;
+  const padR = 16;
   const { top, bottom, ticks } = axisTicks(yMax, yMin);
   const plotWidth = Math.max(minInner + padL + padR, viewW || 0);
   const plotH = height - padT - padB;
@@ -1701,7 +1721,7 @@ export function GroupBoardView({
   const weekHint = weekDays[0] ? `${niceDate(weekDays[0])} – ${niceDate(weekDays[weekDays.length - 1])}` : 'Last 7 days';
 
   return (
-    <div style={{ display: 'grid', gap: 12, color: DARK.text, fontFamily: "ui-sans-serif, system-ui, -apple-system, sans-serif", minWidth: 0, maxWidth: '100%', overflowX: 'hidden' }}>
+    <div style={{ display: 'grid', gap: 12, color: DARK.text, fontFamily: "ui-sans-serif, system-ui, -apple-system, sans-serif", minWidth: 0, width: '100%', maxWidth: '100%', overflowX: 'hidden', boxSizing: 'border-box' }}>
       <style>{`
         .gh-chart-scroll { scrollbar-width: none; -ms-overflow-style: none; }
         .gh-chart-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
@@ -1709,8 +1729,8 @@ export function GroupBoardView({
         .gh-streak-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
       `}</style>
       <TodayStrip people={people} me={me} />
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '0 2px' }}>
-        <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, padding: '0 2px', flexWrap: 'wrap', minWidth: 0, width: '100%' }}>
+        <div style={{ minWidth: 0, flex: '1 1 160px' }}>
           <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', color: DARK.dim }}>Family steps</div>
           <div style={{ fontSize: 11, color: DARK.muted, marginTop: 3 }}>
             {me?.avgDailySteps ? `Your avg ${fmt(me.avgDailySteps)} steps/day` : ''}
@@ -1718,7 +1738,7 @@ export function GroupBoardView({
             {syncing ? 'Syncing Google Fit…' : lastSync ? `Synced ${syncedAgo(lastSync)}` : (!me?.avgDailySteps ? 'Refresh or tap Sync to pull Fit' : '')}
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
           <LinkDot on={fitOn} label="Fit" />
           <LinkDot on={stravaOn} label="Strava" />
           {loggedIn && fitOn && onSync ? (
