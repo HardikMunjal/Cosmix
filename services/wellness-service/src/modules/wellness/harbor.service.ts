@@ -107,9 +107,21 @@ export class HarborService {
     `);
   }
 
+  private toIsoDay(value: any): string {
+    if (!value) return '';
+    if (value instanceof Date && !Number.isNaN(value.getTime())) {
+      return value.toISOString().slice(0, 10);
+    }
+    const raw = String(value).trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
+    const parsed = new Date(raw);
+    if (!Number.isNaN(parsed.getTime())) return parsed.toISOString().slice(0, 10);
+    return raw.slice(0, 10);
+  }
+
   private normalizeDay(raw: any): HarborDay {
     return {
-      date: String(raw.day || raw.date || '').slice(0, 10),
+      date: this.toIsoDay(raw.day ?? raw.date),
       marks: Math.max(0, Math.round(Number(raw.marks) || 0)),
       poursMl: Math.max(0, Number(raw.pours_ml ?? raw.poursMl) || 0),
       note: String(raw.note || '').slice(0, 280),
@@ -123,7 +135,7 @@ export class HarborService {
     if (!pool) return [];
     const since = isoDate(addDays(new Date(), -Math.max(14, Number(days) || 120)));
     const result = await pool.query(
-      `SELECT day, marks, pours_ml, note, updated_at
+      `SELECT to_char(day, 'YYYY-MM-DD') AS day, marks, pours_ml, note, updated_at
        FROM wellness_harbor_log
        WHERE user_id = $1 AND day >= $2::date
        ORDER BY day DESC`,
@@ -155,7 +167,7 @@ export class HarborService {
          pours_ml = EXCLUDED.pours_ml,
          note = EXCLUDED.note,
          updated_at = NOW()
-       RETURNING day, marks, pours_ml, note, updated_at`,
+       RETURNING to_char(day, 'YYYY-MM-DD') AS day, marks, pours_ml, note, updated_at`,
       [userId, date, marks, poursMl, note],
     );
     return this.normalizeDay(result.rows[0]);
