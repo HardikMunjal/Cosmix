@@ -1,9 +1,11 @@
-import { Body, Controller, Delete, Get, OnModuleInit, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, OnModuleInit, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
 import { Response } from 'express';
 import { CoachRequestDto } from './dto/coach-request.dto';
 import { WellnessService } from './wellness.service';
 import { WellnessStorageService } from './wellness-storage.service';
 import { StravaService } from './strava.service';
+import { GoogleFitService } from './google-fit.service';
+import { HarborService } from './harbor.service';
 
 @Controller('wellness')
 export class WellnessController implements OnModuleInit {
@@ -11,6 +13,8 @@ export class WellnessController implements OnModuleInit {
     private readonly wellnessService: WellnessService,
     private readonly storageService: WellnessStorageService,
     private readonly stravaService: StravaService,
+    private readonly googleFitService: GoogleFitService,
+    private readonly harborService: HarborService,
   ) {}
 
   onModuleInit() {
@@ -720,5 +724,234 @@ export class WellnessController implements OnModuleInit {
   async stravaDisconnect(@Param('userId') userId: string) {
     await this.stravaService.disconnect(userId);
     return { ok: true };
+  }
+
+  /* ---- Google Fit / Samsung / Noise daily steps + HR ---- */
+
+  @Get('google-fit/auth-url')
+  googleFitAuthUrl(@Query('userId') userId: string, @Query('redirectUri') redirectUri?: string, @Res({ passthrough: true }) res?: Response) {
+    res?.setHeader('Cache-Control', 'no-store, no-cache');
+    const url = this.googleFitService.getAuthUrl(userId, redirectUri);
+    return { url, configured: this.googleFitService.isConfigured() };
+  }
+
+  @Get('google-fit/callback')
+  async googleFitCallback(
+    @Query('code') code: string,
+    @Query('state') state: string,
+    @Query('error') oauthError: string,
+    @Res() res: Response,
+  ) {
+    res.setHeader('Cache-Control', 'no-store, no-cache');
+    const userId = state || 'default';
+    const frontendBase = String(
+      process.env.WEB_APP_URL
+      || process.env.NEXT_PUBLIC_APP_URL
+      || process.env.FRONTEND_URL
+      || 'http://localhost:3005',
+    ).replace(/\/$/, '');
+    let ok = false;
+    if (!oauthError && code) {
+      ok = await this.googleFitService.exchangeCode(code, userId);
+    }
+    if (!ok) ok = await this.googleFitService.isConnected(userId);
+    return res.redirect(`${frontendBase}/dashboard?tab=friends&fit=${ok ? 'ok' : 'fail'}`);
+  }
+
+  @Get('google-fit/status/:userId')
+  googleFitStatus(@Param('userId') userId: string) {
+    return this.googleFitService.getStatus(userId);
+  }
+
+  @Post('google-fit/sync/:userId')
+  googleFitSync(@Param('userId') userId: string, @Query('days') days?: string) {
+    return this.googleFitService.syncUser(userId, Number(days) || 7);
+  }
+
+  @Put('google-fit/watch/:userId')
+  googleFitWatch(
+    @Param('userId') userId: string,
+    @Body() body: { watchType?: string } = {},
+  ) {
+    return this.googleFitService.setWatchType(userId, String(body?.watchType || ''));
+  }
+
+  @Delete('google-fit/:userId')
+  googleFitDisconnect(@Param('userId') userId: string) {
+    return this.googleFitService.disconnect(userId);
+  }
+
+  @Post('family/compare')
+  familyCompare(
+    @Body()
+    body: {
+      days?: number;
+      members?: Array<{ userId: string; username?: string; displayName?: string; avatar?: string; isSelf?: boolean }>;
+    } = {},
+  ) {
+    return this.googleFitService.compareMembers(body.members || [], Number(body.days) || 7);
+  }
+
+  @Get('step-groups/:userId')
+  @Header('Cache-Control', 'no-store')
+  listStepGroups(@Param('userId') userId: string) {
+    return this.googleFitService.listGroups(userId);
+  }
+
+  @Post('step-groups/:userId')
+  @Header('Cache-Control', 'no-store')
+  createStepGroup(
+    @Param('userId') userId: string,
+    @Body()
+    body: { name?: string; owner?: { userId: string; username?: string; displayName?: string; avatar?: string } } = {},
+  ) {
+    return this.googleFitService.createGroup(userId, String(body?.name || 'Friends'), body?.owner || { userId });
+  }
+
+  @Put('step-groups/:userId/:groupId')
+  updateStepGroup(
+    @Param('userId') userId: string,
+    @Param('groupId') groupId: string,
+    @Body() body: { name?: string; pinned?: boolean } = {},
+  ) {
+    return this.googleFitService.updateGroup(userId, groupId, body);
+  }
+
+  @Delete('step-groups/:userId/:groupId')
+  deleteStepGroup(@Param('userId') userId: string, @Param('groupId') groupId: string) {
+    return this.googleFitService.deleteGroup(userId, groupId);
+  }
+
+  @Put('step-groups/:userId/:groupId/members')
+  setStepGroupMembers(
+    @Param('userId') userId: string,
+    @Param('groupId') groupId: string,
+    @Body()
+    body: {
+      members?: Array<{ userId: string; username?: string; displayName?: string; avatar?: string }>;
+      owner?: { userId: string; username?: string; displayName?: string; avatar?: string };
+    } = {},
+  ) {
+    return this.googleFitService.setGroupMembers(
+      userId,
+      groupId,
+      body.members || [],
+      body.owner || { userId },
+    );
+  }
+
+  @Get('step-groups/:userId/:groupId/board')
+  stepGroupBoard(
+    @Param('userId') userId: string,
+    @Param('groupId') groupId: string,
+    @Query('selfUserId') selfUserId?: string,
+  ) {
+    return this.googleFitService.groupBoard(userId, groupId, selfUserId || userId);
+  }
+
+  @Post('step-groups/:userId/:groupId/race')
+  @Header('Cache-Control', 'no-store')
+  setStepGroupRace(
+    @Param('userId') userId: string,
+    @Param('groupId') groupId: string,
+    @Body() body: { action?: 'start' | 'stop' | 'new'; name?: string; pin?: string; startedOn?: string } = {},
+  ) {
+    return this.googleFitService.setGroupRace(userId, groupId, body.action || 'start', body.name, body.pin, body.startedOn);
+  }
+
+  @Get('group-share/:code')
+  @Header('Cache-Control', 'no-store')
+  groupShareBoard(@Param('code') code: string, @Query('selfUserId') selfUserId?: string) {
+    return this.googleFitService.boardByShareCode(code, selfUserId || '');
+  }
+
+  @Post('group-share/:code/sync-fit')
+  @Header('Cache-Control', 'no-store')
+  groupShareSyncFit(@Param('code') code: string, @Query('days') days?: string) {
+    return this.googleFitService.syncShareGroup(code, Number(days) || 14);
+  }
+
+  @Post('group-share/:code/race')
+  @Header('Cache-Control', 'no-store')
+  groupShareRace(
+    @Param('code') code: string,
+    @Body() body: { userId?: string; action?: 'start' | 'stop' | 'new'; name?: string; pin?: string; startedOn?: string } = {},
+  ) {
+    return this.googleFitService.setRaceByShareCode(code, String(body.userId || ''), body.action || 'start', body.name, body.pin, body.startedOn);
+  }
+
+  @Put('group-share/:code/member-photo')
+  @Header('Cache-Control', 'no-store')
+  groupShareMemberPhoto(
+    @Param('code') code: string,
+    @Body() body: { userId?: string; targetUserId?: string; avatar?: string } = {},
+  ) {
+    return this.googleFitService.setMemberPhotoByShareCode(
+      code,
+      String(body.userId || ''),
+      String(body.targetUserId || ''),
+      String(body.avatar || ''),
+    );
+  }
+
+  @Put('step-groups/:userId/:groupId/member-photo')
+  @Header('Cache-Control', 'no-store')
+  stepGroupMemberPhoto(
+    @Param('userId') userId: string,
+    @Param('groupId') groupId: string,
+    @Body() body: { targetUserId?: string; avatar?: string } = {},
+  ) {
+    return this.googleFitService.setMemberPhoto(userId, groupId, String(body.targetUserId || ''), String(body.avatar || ''));
+  }
+
+  @Post('group-share/:code/join')
+  @Header('Cache-Control', 'no-store')
+  groupShareJoin(
+    @Param('code') code: string,
+    @Body() body: { member?: { userId: string; username?: string; displayName?: string; avatar?: string } } = {},
+  ) {
+    return this.googleFitService.joinByShareCode(code, body.member || { userId: '' });
+  }
+
+  @Get('prefs/:userId')
+  @Header('Cache-Control', 'no-store')
+  getPrefs(@Param('userId') userId: string) {
+    return this.googleFitService.getPrefs(userId);
+  }
+
+  @Put('prefs/:userId')
+  setPrefs(
+    @Param('userId') userId: string,
+    @Body() body: { startShareCode?: string | null } = {},
+  ) {
+    return this.googleFitService.setPrefs(userId, body);
+  }
+
+  @Get('harbor/access/:userId')
+  @Header('Cache-Control', 'no-store')
+  harborAccess(@Param('userId') userId: string) {
+    return { allowed: this.harborService.isAllowedUser(userId) };
+  }
+
+  @Get('harbor/:userId')
+  @Header('Cache-Control', 'no-store')
+  async getHarbor(@Param('userId') userId: string) {
+    return this.harborService.getSnapshot(userId);
+  }
+
+  @Put('harbor/:userId')
+  async putHarbor(
+    @Param('userId') userId: string,
+    @Body() body: { date?: string; marks?: number; poursMl?: number; note?: string } = {},
+  ) {
+    const day = await this.harborService.upsertDay(userId, body || {});
+    const snapshot = await this.harborService.getSnapshot(userId);
+    return { day, ...snapshot };
+  }
+
+  @Delete('harbor/:userId/:date')
+  async deleteHarborDay(@Param('userId') userId: string, @Param('date') date: string) {
+    await this.harborService.deleteDay(userId, date);
+    return this.harborService.getSnapshot(userId);
   }
 }

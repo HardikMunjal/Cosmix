@@ -65,6 +65,8 @@ import { detectNewPersonalRecords } from '../lib/personalRecords';
 import { PersonalRecordModal, ShareRunButton } from '../lib/PersonalRecordModal';
 import { CategoryPicker, HrTrainingStudio } from '../lib/HrTrainingStudio';
 import { buildHrTrainingModel, persistTrainingCategory, readLocalTrainingOverrides } from '../lib/hrTraining';
+import { canAccessHarbor } from '../lib/harborAccess';
+import { HarborPanel } from '../lib/HarborPanel';
 
 // ─── helpers ─────────────────────────────────────────────
 function fmtDate(dateStr) {
@@ -2862,10 +2864,14 @@ export default function RunningAnalytics() {
     if (!router.isReady) return;
     const sport = String(router.query.sport || '').toLowerCase();
     const known = [...PRIMARY_TABS, ...MORE_SPORT_TABS].map((tab) => tab.id);
+    if (sport === 'harbor' && canAccessHarbor(user)) {
+      setActiveTab('harbor');
+      return;
+    }
     if (!known.includes(sport)) return;
     setActiveTab(sport);
     if (MORE_SPORT_TABS.some((tab) => tab.id === sport)) setShowOtherSports(true);
-  }, [router.isReady, router.query.sport]);
+  }, [router.isReady, router.query.sport, user]);
 
   useEffect(() => {
     if (!router.isReady || !user?.id) return;
@@ -3178,6 +3184,23 @@ export default function RunningAnalytics() {
               </button>
             );
           })}
+          {canAccessHarbor(user) ? (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'harbor'}
+              className={`sport-tab-btn${activeTab === 'harbor' ? ' is-active' : ''}`}
+              onClick={() => setActiveTab('harbor')}
+              style={{
+                border: activeTab === 'harbor' ? `1px solid ${theme.purple || '#a855f7'}` : '1px solid transparent',
+                background: activeTab === 'harbor' ? `${theme.purple || '#a855f7'}18` : 'transparent',
+                color: activeTab === 'harbor' ? (theme.purple || '#a855f7') : theme.textSecondary,
+              }}
+            >
+              <span aria-hidden="true">⚓</span>
+              <span>Harbor</span>
+            </button>
+          ) : null}
           <button
             type="button"
             className={`sport-tab-btn sport-tab-btn--other${showOtherSports ? ' is-active' : ''}`}
@@ -3279,6 +3302,9 @@ export default function RunningAnalytics() {
         {activeTab === 'meditation' && (
           <SimpleSportTab stats={allSportStats.meditation} name={name} sportLabel="Meditation" minKey="meditationMinutes" showDistance={false} accent={theme.cyan || '#22d3ee'} theme={theme} />
         )}
+        {activeTab === 'harbor' && canAccessHarbor(user) && (
+          <HarborPanel theme={theme} userId={user?.id} apiBase={resolveWellnessApiBase()} />
+        )}
       </div>
 
       <MarathonGoalModal
@@ -3312,8 +3338,8 @@ export default function RunningAnalytics() {
         items={[
           { id: 'home', label: 'Home', icon: '🏠', href: '/dashboard' },
           { id: 'wellness', label: 'Henna', icon: '🌿', href: '/wellness' },
+          { id: 'family', label: 'Friends', icon: '👥', href: '/dashboard?tab=friends' },
           { id: 'stats', label: 'Running', icon: '🏃', href: '/running-analytics' },
-          { id: 'board', label: 'Ranks', icon: '🏆', href: '/leaderboard' },
         ]}
       />
     </div>

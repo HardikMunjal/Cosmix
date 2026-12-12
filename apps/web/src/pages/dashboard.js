@@ -2,6 +2,7 @@ import { useRouter } from 'next/router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { resolveAvatarPresentation } from '../lib/avatarProfile';
 import { getCachedClientUser, restoreUserSession } from '../lib/auth-client';
+import { getStartGroupCode, setStartGroupCode, shareGroupPath } from '../lib/groupStart';
 import { useTheme } from '../lib/ThemePicker';
 import { CosmixLoader, SectionLoadingShell } from '../lib/CosmixLoader';
 import { MobileBottomNav } from '../lib/MobileNav';
@@ -10,11 +11,14 @@ import NotificationModule from '../modules/dashboard/NotificationModule';
 import PostFeedModule from '../modules/dashboard/PostFeedModule';
 import ThreadsModule from '../modules/dashboard/ThreadsModule';
 import { runStravaAutoSync } from '../lib/stravaAutoSync';
+import { runGoogleFitAutoSync } from '../lib/googleFitAutoSync';
+import { FriendsDashboard, PinnedFriendsHome } from '../lib/FriendsDashboard';
 import { xhrUploadFormData } from '../lib/ThreadUploadProgress';
 import { ACTIVITY_METRIC_DEFS as activityMetricDefs, aggregateActivityTotals } from '../lib/activityMetrics';
 import { ActivityOverviewCharts } from '../lib/activityOverviewCharts';
 import { subscribeToWebPush, getNotificationPermission } from '../lib/webPush';
 import { InstallAppHeaderButton } from '../lib/InstallAppPrompt';
+import { canAccessHarbor } from '../lib/harborAccess';
 
 const tradingDeskModules = [
   { icon: 'NT', title: 'Nifty Tracker', desc: 'Track saved strategies, live payoff movement, and execution snapshots.', path: '/nifty-strategies', accent: '#22c55e' },
@@ -26,6 +30,7 @@ const tradingDeskModules = [
 
 const wellnessClubModules = [
   { title: 'Running Dashboard', path: '/running-analytics', accent: '#38bdf8' },
+  { title: 'Friends dashboard', path: '/dashboard?tab=friends', accent: '#38bdf8' },
   { title: 'Leaderboard', path: '/leaderboard', accent: '#f97316' },
   { title: 'Wellness Dashboard', path: '/wellness', accent: '#22c55e' },
   { title: 'Buddy Safety', path: '/buddy-safety', accent: '#f43f5e' },
@@ -1643,9 +1648,48 @@ export default function Dashboard() {
   }, [user?.username, pushBusy]);
 
   useEffect(() => {
+    if (!sessionReady || !user || !router.isReady) return;
+    if (router.query.tab) return;
+    const path = String(router.asPath || '').split('?')[0];
+    if (path !== '/dashboard') return;
+    const uid = String(user.id || user.email || user.username || '').trim();
+    let cancelled = false;
+    (async () => {
+      let code = getStartGroupCode();
+      if (uid) {
+        const prefs = await fetch(`${API_BASE}/wellness/prefs/${encodeURIComponent(uid)}`, { cache: 'no-store' })
+          .then((r) => r.json())
+          .catch(() => null);
+        if (prefs?.startShareCode) {
+          code = prefs.startShareCode;
+          setStartGroupCode(code);
+        }
+        if (!code) {
+          const listed = await fetch(`${API_BASE}/wellness/step-groups/${encodeURIComponent(uid)}?t=${Date.now()}`, { cache: 'no-store' })
+            .then((r) => r.json())
+            .catch(() => ({ groups: [] }));
+          const listedGroups = listed.groups || [];
+          const group = listedGroups.find((row) => (row.members || []).length > 1)
+            || listedGroups.find((row) => row.pinned)
+            || listedGroups[0];
+          if (group?.shareCode) code = group.shareCode;
+        }
+      }
+      if (!code || cancelled) return;
+      const check = await fetch(`${API_BASE}/wellness/group-share/${encodeURIComponent(code)}`, { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+      if (!cancelled && check?.ok && check.group?.shareCode) {
+        router.replace(shareGroupPath(check.group.shareCode));
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [sessionReady, user, router.isReady, router.query.tab, router.asPath, API_BASE]);
+
+  useEffect(() => {
     if (!router.isReady) return;
     const tabParam = String(router.query.tab || 'home').toLowerCase();
-    if (['home', 'threads', 'posts'].includes(tabParam)) {
+    if (['home', 'friends', 'threads', 'posts'].includes(tabParam)) {
       setActiveTab(tabParam);
     } else {
       setActiveTab('home');
@@ -2165,6 +2209,7 @@ export default function Dashboard() {
           if (payload) setWellnessData(payload);
         },
       });
+      void runGoogleFitAutoSync({ userId: uid, apiBase: API_BASE, days: 3 });
     }
     return undefined;
   }, [user, loadStrategies, loadServerNotifications, API_BASE]);
@@ -3903,6 +3948,16 @@ export default function Dashboard() {
               }}
             />
 
+            <PinnedFriendsHome
+              user={user}
+              theme={theme}
+              apiBase={API_BASE}
+              onOpenFriends={() => {
+                setActiveTab('friends');
+                if (router.isReady) router.push({ pathname: '/dashboard', query: { tab: 'friends' } }, undefined, { shallow: true });
+              }}
+            />
+
             <div className="dashboard-home-clubs">
               <div
                 className="dashboard-home-club"
@@ -3920,7 +3975,10 @@ export default function Dashboard() {
                 </div>
                 <div className="dashboard-home-club-title">Training & recovery</div>
                 <div className="dashboard-home-club-links">
-                  {wellnessClubModules.slice(0, 4).map((item) => (
+                  {[
+                    ...wellnessClubModules.slice(0, 3),
+                    ...(canAccessHarbor(user) ? [{ title: 'Harbor', path: '/harbor', accent: '#a855f7' }] : []),
+                  ].slice(0, 4).map((item) => (
                     <ClubModuleLink key={item.title} module={item} variant="wellness" onNavigate={(path) => router.push(path)} />
                   ))}
                 </div>
@@ -4000,6 +4058,13 @@ export default function Dashboard() {
               </div>
             </div>
           </div>
+        </section>
+
+        <section
+          style={{ display: activeTab === 'friends' ? 'grid' : 'none', borderRadius: '28px', border: `1px solid ${theme.cardBorder}`, background: theme.panelBg, padding: isNarrowScreen ? '10px' : '16px', boxShadow: `0 20px 56px ${theme.shadow}` }}
+          className="dashboard-panel dashboard-tab-surface"
+        >
+          <FriendsDashboard user={user} theme={theme} apiBase={API_BASE} isNarrow={isNarrowScreen} />
         </section>
 
         <section
@@ -4160,6 +4225,15 @@ export default function Dashboard() {
             onClick: () => {
               setActiveTab('home');
               if (router.isReady) router.push({ pathname: '/dashboard', query: { tab: 'home' } }, undefined, { shallow: true });
+            },
+          },
+          {
+            id: 'friends',
+            label: 'Friends',
+            icon: '👥',
+            onClick: () => {
+              setActiveTab('friends');
+              if (router.isReady) router.push({ pathname: '/dashboard', query: { tab: 'friends' } }, undefined, { shallow: true });
             },
           },
           {
