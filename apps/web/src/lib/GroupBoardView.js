@@ -531,7 +531,7 @@ function MyKpis({ me, people, race }) {
         <Ring value={hero.weekSteps} max={WEEK_GOAL} color={DARK.violet} label="Week" />
         <Ring value={hero.monthSteps} max={MONTH_GOAL} color={DARK.orange} label="Month" />
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 8, marginTop: 12, width: '100%', minWidth: 0 }}>
         <MiniStat color={DARK.pink} label="Best day" value={fmt(hero.bestDaySteps)} sub={niceDate(hero.bestDayDate)} />
         <MiniStat
           color={DARK.violet}
@@ -556,13 +556,17 @@ function MiniStat({ color, label, value, sub }) {
   return (
     <div style={{
       borderRadius: 18,
-      padding: '10px 12px',
+      padding: '10px 10px',
       background: hexAlpha(color, 0.10),
       border: `1px solid ${hexAlpha(color, 0.28)}`,
+      minWidth: 0,
+      maxWidth: '100%',
+      overflow: 'hidden',
+      boxSizing: 'border-box',
     }}>
       <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', color }}>{label}</div>
-      <div style={{ fontSize: 20, fontWeight: 800, letterSpacing: '-0.03em', marginTop: 4 }}>{value || '0'}</div>
-      {sub ? <div style={{ fontSize: 11, color: DARK.muted, marginTop: 2 }}>{sub}</div> : null}
+      <div style={{ fontSize: 18, fontWeight: 800, letterSpacing: '-0.03em', marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value || '0'}</div>
+      {sub ? <div style={{ fontSize: 11, color: DARK.muted, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sub}</div> : null}
     </div>
   );
 }
