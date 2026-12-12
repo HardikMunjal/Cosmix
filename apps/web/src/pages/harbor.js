@@ -56,7 +56,7 @@ export default function HarborPage() {
           </button>
           <button
             type="button"
-            onClick={() => router.push('/running-analytics?sport=harbor')}
+            onClick={() => router.push('/running-analytics?sport=ledger')}
             style={{
               background: 'transparent',
               border: `1px solid ${theme.cardBorder}`,
@@ -68,7 +68,7 @@ export default function HarborPage() {
               fontSize: 12,
             }}
           >
-            Open in Training
+            Open in Other sports
           </button>
         </div>
         <HarborPanel theme={theme} userId={user.id} apiBase={resolveWellnessApiBase()} />
@@ -79,7 +79,7 @@ export default function HarborPage() {
         items={[
           { id: 'home', label: 'Home', icon: '⌂', href: '/dashboard' },
           { id: 'run', label: 'Training', icon: '🏃', href: '/running-analytics' },
-          { id: 'harbor', label: 'Harbor', icon: '⚓', href: '/harbor' },
+          { id: 'ledger', label: 'Ledger', icon: '📓', href: '/harbor' },
           { id: 'wellness', label: 'Wellness', icon: '✦', href: '/wellness' },
         ]}
       />

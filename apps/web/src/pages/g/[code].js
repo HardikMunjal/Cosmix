@@ -6,7 +6,7 @@ import { getCachedClientUser, restoreUserSession } from '../../lib/auth-client';
 import { GroupBoardView } from '../../lib/GroupBoardView';
 import { hydrateGroupMembers } from '../../lib/hydrateGroupAvatars';
 import { runGoogleFitAutoSync, syncFamilyFit } from '../../lib/googleFitAutoSync';
-import { setStartGroupCode, shareGroupUrl } from '../../lib/groupStart';
+import { shareGroupUrl } from '../../lib/groupStart';
 import { themes } from '../../lib/themes';
 
 function compactMember(user) {
@@ -28,7 +28,6 @@ export default function SharedGroupPage() {
   const [pack, setPack] = useState(null);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState('');
-  const [opensHere, setOpensHere] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const uid = String(user?.id || user?.email || user?.username || '').trim();
@@ -65,12 +64,6 @@ export default function SharedGroupPage() {
 
   useEffect(() => {
     if (!code) return undefined;
-    if (uid) {
-      fetch(`/wellness/prefs/${encodeURIComponent(uid)}`, { cache: 'no-store' })
-        .then((r) => r.json())
-        .then((prefs) => setOpensHere(String(prefs?.startShareCode || '') === code))
-        .catch(() => {});
-    }
     let cancelled = false;
     const pullFit = async ({ force = false, days = 14 } = {}) => {
       if (uid) await runGoogleFitAutoSync({ userId: uid, apiBase, days, force });
@@ -80,17 +73,18 @@ export default function SharedGroupPage() {
     void (async () => {
       setBusy((current) => current || 'sync');
       try {
-        await pullFit({ force: true, days: 14 });
+        // Paint cached board first via loadBoard above; sync quietly in background.
+        await pullFit({ force: false, days: 7 });
       } finally {
         if (!cancelled) setBusy((current) => (current === 'sync' ? '' : current));
       }
     })();
     const hourly = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void pullFit({ force: true, days: 14 });
+      if (document.visibilityState === 'visible') void pullFit({ force: false, days: 7 });
     }, 60 * 60 * 1000);
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return;
-      void pullFit({ force: false, days: 14 });
+      void pullFit({ force: false, days: 7 });
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
@@ -115,12 +109,6 @@ export default function SharedGroupPage() {
       if (payload?.ok) {
         const members = await hydrateGroupMembers(payload.board?.members || payload.group?.members || [], user);
         setPack({ ...payload, board: { ...(payload.board || {}), members } });
-        setStartGroupCode(code);
-        await fetch(`/wellness/prefs/${encodeURIComponent(uid)}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ startShareCode: code }),
-        }).catch(() => {});
         setNotice(`You’re in ${payload.group?.name || 'this group'}.`);
       } else {
         setNotice(payload?.error || 'Could not join.');
@@ -276,22 +264,6 @@ export default function SharedGroupPage() {
     }
   }
 
-  async function toggleStart() {
-    if (!uid) {
-      router.push(`/?next=/g/${code}`);
-      return;
-    }
-    const next = opensHere ? '' : code;
-    setOpensHere(Boolean(next));
-    setStartGroupCode(next);
-    await fetch(`/wellness/prefs/${encodeURIComponent(uid)}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ startShareCode: next }),
-    }).catch(() => {});
-    setNotice(next ? 'Cosmix will open this page next time.' : 'Cosmix will open Home next time.');
-  }
-
   const inGroup = Boolean(uid && pack?.group?.members?.some((row) => row.userId === uid));
   const members = pack?.board?.members || pack?.group?.members || [];
 
@@ -334,12 +306,15 @@ export default function SharedGroupPage() {
 
           {menuOpen ? (
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button type="button" onClick={share} style={chip(theme, true)}>Share</button>
-              {inGroup ? (
-                <button type="button" onClick={toggleStart} style={chip(theme, opensHere)}>
-                  {opensHere ? 'Opens at start' : 'Start here'}
-                </button>
-              ) : null}
+              <button type="button" onClick={share} style={{ ...chip(theme, true), display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="18" cy="5" r="3" />
+                  <circle cx="6" cy="12" r="3" />
+                  <circle cx="18" cy="19" r="3" />
+                  <path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" />
+                </svg>
+                Share
+              </button>
               <Link href="/dashboard?tab=friends" style={{ ...chip(theme), textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}>Manage</Link>
             </div>
           ) : null}

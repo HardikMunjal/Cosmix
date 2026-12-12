@@ -168,13 +168,17 @@ export function buildSleepRecoveryModel(entries = []) {
   };
 }
 
-export function buildActivityOverviewModel(entries = [], theme = {}) {
+export function buildActivityOverviewModel(entries = [], theme = {}, fitStats = null) {
   const walkRows = buildSportActivityRows(entries, {
     arrayKey: 'stravaWalks',
     minutesKey: 'walkingMinutes',
     distanceKey: 'walkingDistanceKm',
     defaultName: 'Walk',
   });
+  const fitToday = Number(fitStats?.todaySteps || 0);
+  const fitWeek = Number(fitStats?.weekSteps || fitStats?.lifetime?.weekSteps || 0);
+  const fitTotal = Number(fitStats?.totalSteps || fitStats?.lifetime?.totalSteps || 0);
+  const fitConnected = Boolean(fitStats?.connected || fitToday || fitWeek || fitTotal);
   const yogaRows = buildSportActivityRows(entries, {
     arrayKey: 'stravaYoga',
     minutesKey: 'yogaMinutes',
@@ -194,9 +198,28 @@ export function buildActivityOverviewModel(entries = [], theme = {}) {
   const badmintonRows = buildSportActivityRows(entries, { arrayKey: 'stravaBadminton', minutesKey: 'badmintonMinutes', defaultName: 'Badminton' });
   const meditationRows = buildSportActivityRows(entries, { arrayKey: 'stravaMeditation', minutesKey: 'meditationMinutes', defaultName: 'Meditation' });
 
+  const walkMins = sumMins(walkRows);
+  const walkSessions = walkRows.length;
   const activities = [
     { label: 'Running', emoji: '🏃', key: 'running', sessions: runRows.length, mins: sumMins(runRows), distance: sumDist(runRows), accent: theme.green || '#22c55e', weeklyMins: sumMins(runRows.filter(inWeek)), rows: runRows, hr: buildSportHrSummary(runRows) },
-    { label: 'Walking', emoji: '🚶', key: 'walking', sessions: walkRows.length, mins: sumMins(walkRows), distance: sumDist(walkRows), accent: theme.cyan || '#38bdf8', weeklyMins: sumMins(walkRows.filter(inWeek)), rows: walkRows, hr: buildSportHrSummary(walkRows) },
+    {
+      label: 'Walking',
+      emoji: '🚶',
+      key: 'walking',
+      sessions: Math.max(walkSessions, fitConnected ? 1 : 0),
+      mins: walkMins,
+      distance: sumDist(walkRows),
+      accent: theme.cyan || '#38bdf8',
+      weeklyMins: sumMins(walkRows.filter(inWeek)),
+      rows: walkRows,
+      hr: buildSportHrSummary(walkRows),
+      stepsToday: fitToday,
+      stepsWeek: fitWeek,
+      stepsTotal: fitTotal,
+      detail: fitConnected
+        ? `Today ${Math.round(fitToday).toLocaleString('en-IN')} · Week ${Math.round(fitWeek).toLocaleString('en-IN')} · Total ${Math.round(fitTotal).toLocaleString('en-IN')} steps`
+        : null,
+    },
     { label: 'Yoga', emoji: '🧘', key: 'yoga', sessions: yogaRows.length, mins: sumMins(yogaRows), distance: 0, accent: theme.purple || '#a855f7', weeklyMins: sumMins(yogaRows.filter(inWeek)), rows: yogaRows, hr: buildSportHrSummary(yogaRows) },
     { label: 'Cycling', emoji: '🚴', key: 'cycling', sessions: cyclingRows.length, mins: sumMins(cyclingRows), distance: sumDist(cyclingRows), accent: theme.blue || '#60a5fa', weeklyMins: sumMins(cyclingRows.filter(inWeek)), rows: cyclingRows, hr: buildSportHrSummary(cyclingRows) },
     { label: 'Swimming', emoji: '🏊', key: 'swimming', sessions: swimRows.length, mins: sumMins(swimRows), distance: 0, accent: theme.purple || '#a855f7', weeklyMins: sumMins(swimRows.filter(inWeek)), rows: swimRows, hr: buildSportHrSummary(swimRows) },
@@ -260,6 +283,9 @@ export function ActivityBreakdownCard({ name, activities = [], totalMins = 0, th
                 <span style={{ fontSize: 20 }}>{a.emoji}</span>
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontWeight: 700, fontSize: 13, color: theme.textHeading, marginBottom: 5 }}>{a.label}</div>
+                  {a.detail ? (
+                    <div style={{ fontSize: 11, color: theme.textSecondary, marginBottom: 5, lineHeight: 1.35 }}>{a.detail}</div>
+                  ) : null}
                   <div style={{ height: 5, borderRadius: 3, background: theme.cardBorder, overflow: 'hidden' }}>
                     <div style={{ height: '100%', width: `${pct}%`, background: a.accent, borderRadius: 3 }} />
                   </div>
@@ -271,8 +297,16 @@ export function ActivityBreakdownCard({ name, activities = [], totalMins = 0, th
                     </div>
                   ) : null}
                 </div>
-                <span style={{ fontSize: 12, color: theme.textSecondary, textAlign: 'right', whiteSpace: 'nowrap' }}>{a.sessions} sessions</span>
-                <span style={{ fontSize: 12, color: theme.textMuted, textAlign: 'right', whiteSpace: 'nowrap' }}>{a.distance > 0 ? `${Number(a.distance).toFixed(1)} km` : fmtActivityMins(a.mins)}</span>
+                <span style={{ fontSize: 12, color: theme.textSecondary, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                  {a.key === 'walking' && a.stepsToday != null
+                    ? `${Math.round(a.stepsToday).toLocaleString('en-IN')} steps`
+                    : `${a.sessions} sessions`}
+                </span>
+                <span style={{ fontSize: 12, color: theme.textMuted, textAlign: 'right', whiteSpace: 'nowrap' }}>
+                  {a.key === 'walking' && a.stepsTotal
+                    ? `${Math.round(a.stepsTotal).toLocaleString('en-IN')} total`
+                    : (a.distance > 0 ? `${Number(a.distance).toFixed(1)} km` : fmtActivityMins(a.mins))}
+                </span>
                 <span style={{ fontSize: 13, fontWeight: 700, color: a.accent, textAlign: 'right' }}>{pct}%</span>
               </RowTag>
             );
@@ -326,8 +360,8 @@ export function SleepRecoveryCard({ sleepRecovery, theme, name = '' }) {
   );
 }
 
-export function ActivityOverviewCharts({ entries = [], name = '', theme, onActivityClick }) {
-  const model = buildActivityOverviewModel(entries, theme);
+export function ActivityOverviewCharts({ entries = [], fitStats = null, name = '', theme, onActivityClick }) {
+  const model = buildActivityOverviewModel(entries, theme, fitStats);
   return (
     <div className="activity-overview-charts">
       <ActivityBreakdownCard name={name} activities={model.activities} totalMins={model.totalMins} theme={theme} onActivityClick={onActivityClick} />

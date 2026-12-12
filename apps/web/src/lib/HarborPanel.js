@@ -65,7 +65,7 @@ export function HarborPanel({ theme, userId, apiBase = '' }) {
         setSnapshot(null);
         return;
       }
-      if (!res.ok) throw new Error('Could not load Harbor');
+      if (!res.ok) throw new Error('Could not load Ledger');
       const payload = await res.json();
       setSnapshot(payload);
       const today = payload?.stats?.today;
@@ -161,7 +161,7 @@ export function HarborPanel({ theme, userId, apiBase = '' }) {
   };
 
   if (loading) {
-    return <div style={{ ...card, color: theme.textMuted }}>Loading Harbor…</div>;
+    return <div style={{ ...card, color: theme.textMuted }}>Loading Ledger…</div>;
   }
 
   if (error && !snapshot) {
@@ -173,8 +173,8 @@ export function HarborPanel({ theme, userId, apiBase = '' }) {
       <div style={card}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'baseline' }}>
           <div>
-            <div style={{ fontSize: 12, letterSpacing: 0.08, textTransform: 'uppercase', color: theme.textMuted, fontWeight: 700 }}>Private · Hardi only</div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: theme.text }}>Harbor</div>
+            <div style={{ fontSize: 12, letterSpacing: 0.08, textTransform: 'uppercase', color: theme.textMuted, fontWeight: 700 }}>Private</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: theme.text }}>Ledger</div>
             <div style={{ fontSize: 13, color: theme.textMuted, marginTop: 4 }}>
               Track CGT + whisky. Intake costs points; clean days earn +{scoring.cleanDayBonus}.
             </div>

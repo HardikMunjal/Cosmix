@@ -2860,18 +2860,25 @@ export default function RunningAnalytics() {
     return () => { cancelled = true; };
   }, [user?.id]);
 
+  const otherSportTabs = useMemo(() => {
+    const tabs = [...MORE_SPORT_TABS];
+    if (canAccessHarbor(user)) tabs.push({ id: 'ledger', label: 'Ledger', emoji: '📓' });
+    return tabs;
+  }, [user]);
+
   useEffect(() => {
     if (!router.isReady) return;
     const sport = String(router.query.sport || '').toLowerCase();
-    const known = [...PRIMARY_TABS, ...MORE_SPORT_TABS].map((tab) => tab.id);
-    if (sport === 'harbor' && canAccessHarbor(user)) {
-      setActiveTab('harbor');
+    const known = [...PRIMARY_TABS, ...otherSportTabs].map((tab) => tab.id);
+    if ((sport === 'ledger' || sport === 'harbor') && canAccessHarbor(user)) {
+      setActiveTab('ledger');
+      setShowOtherSports(true);
       return;
     }
     if (!known.includes(sport)) return;
     setActiveTab(sport);
-    if (MORE_SPORT_TABS.some((tab) => tab.id === sport)) setShowOtherSports(true);
-  }, [router.isReady, router.query.sport, user]);
+    if (otherSportTabs.some((tab) => tab.id === sport)) setShowOtherSports(true);
+  }, [router.isReady, router.query.sport, user, otherSportTabs]);
 
   useEffect(() => {
     if (!router.isReady || !user?.id) return;
@@ -3184,30 +3191,13 @@ export default function RunningAnalytics() {
               </button>
             );
           })}
-          {canAccessHarbor(user) ? (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'harbor'}
-              className={`sport-tab-btn${activeTab === 'harbor' ? ' is-active' : ''}`}
-              onClick={() => setActiveTab('harbor')}
-              style={{
-                border: activeTab === 'harbor' ? `1px solid ${theme.purple || '#a855f7'}` : '1px solid transparent',
-                background: activeTab === 'harbor' ? `${theme.purple || '#a855f7'}18` : 'transparent',
-                color: activeTab === 'harbor' ? (theme.purple || '#a855f7') : theme.textSecondary,
-              }}
-            >
-              <span aria-hidden="true">⚓</span>
-              <span>Harbor</span>
-            </button>
-          ) : null}
           <button
             type="button"
             className={`sport-tab-btn sport-tab-btn--other${showOtherSports ? ' is-active' : ''}`}
             onClick={() => {
               setShowOtherSports((open) => {
                 const next = !open;
-                if (next && !MORE_SPORT_TABS.some((tab) => tab.id === activeTab)) {
+                if (next && !otherSportTabs.some((tab) => tab.id === activeTab)) {
                   setActiveTab('walking');
                 }
                 return next;
@@ -3225,7 +3215,7 @@ export default function RunningAnalytics() {
         </div>
         {showOtherSports && (
           <div className="sport-tab-strip sport-tab-strip--other">
-            {MORE_SPORT_TABS.map((tab) => {
+            {otherSportTabs.map((tab) => {
               const isActive = activeTab === tab.id;
               return (
                 <button
@@ -3258,7 +3248,7 @@ export default function RunningAnalytics() {
             theme={theme}
             onActivityClick={(sport) => {
               setActiveTab(sport);
-              if (MORE_SPORT_TABS.some((tab) => tab.id === sport)) setShowOtherSports(true);
+              if (otherSportTabs.some((tab) => tab.id === sport)) setShowOtherSports(true);
             }}
           />
         )}
@@ -3302,7 +3292,7 @@ export default function RunningAnalytics() {
         {activeTab === 'meditation' && (
           <SimpleSportTab stats={allSportStats.meditation} name={name} sportLabel="Meditation" minKey="meditationMinutes" showDistance={false} accent={theme.cyan || '#22d3ee'} theme={theme} />
         )}
-        {activeTab === 'harbor' && canAccessHarbor(user) && (
+        {activeTab === 'ledger' && canAccessHarbor(user) && (
           <HarborPanel theme={theme} userId={user?.id} apiBase={resolveWellnessApiBase()} />
         )}
       </div>
