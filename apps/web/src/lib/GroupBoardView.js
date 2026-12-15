@@ -376,37 +376,109 @@ function TodayStrip({ people, me }) {
   const ranked = sorted(people, 'todaySteps');
   const leader = ranked[0];
   if (!leader) return null;
-  const leaderName = personLabel(leader);
+  const hero = me || leader;
   const myRank = me ? rankOf(ranked, (row) => row.userId === me.userId) : null;
+  const mySteps = Number(hero.todaySteps || 0);
+  const leaderSteps = Number(leader.todaySteps || 0);
+  const familyToday = people.reduce((sum, row) => sum + Number(row.todaySteps || 0), 0);
+  const goalPct = Math.min(100, Math.round((mySteps / TODAY_GOAL) * 100));
   const gap = me && myRank > 1
-    ? Math.max(0, Number(ranked[myRank - 2]?.todaySteps || 0) - Number(me.todaySteps || 0))
+    ? Math.max(0, Number(ranked[myRank - 2]?.todaySteps || 0) - mySteps)
     : 0;
-  const projected = [...people]
-    .map((row) => ({ row, value: projectedToday(row) }))
-    .sort((a, b) => b.value - a.value);
-  const first = projected[0];
-  const second = projected[1];
-  const hours = hoursLeftIst();
-  const paceHint = hours < 0.4
-    ? 'Tonight’s order is almost set.'
-    : first
-      ? `If everyone walks their usual pace, ${personLabel(first.row)} finishes 1st${second ? ` · ${personLabel(second.row)} 2nd` : ''}.`
-      : '';
-  const liveLine = me && myRank === 1
-    ? `${leaderName} is leading today · ${chaseCopy(me, people)}`
+  const chase = me ? chaseCopy(me, people) : '';
+  const statusLine = me && myRank === 1
+    ? (chase || 'You are leading today')
     : me
-      ? `${leaderName} is leading today · you are ${fmt(gap)} behind`
-      : `${leaderName} is leading today · ${fmt(leader.todaySteps)} steps`;
+      ? `${personLabel(leader)} leads · you are ${fmt(gap)} behind`
+      : `${personLabel(leader)} leads today`;
   return (
     <section style={{
-      borderRadius: 20,
-      padding: '14px 14px 13px',
-      background: 'linear-gradient(135deg, rgba(251,191,36,0.18), rgba(34,211,238,0.12) 55%, #101a2c)',
-      border: '1px solid rgba(251,191,36,0.32)',
+      borderRadius: 24,
+      padding: '14px 12px 14px',
+      background: 'linear-gradient(145deg, rgba(34,211,238,0.18), rgba(251,191,36,0.10) 48%, #0b1220)',
+      border: '1px solid rgba(34,211,238,0.32)',
+      width: '100%',
+      maxWidth: '100%',
+      minWidth: 0,
+      boxSizing: 'border-box',
+      overflow: 'hidden',
     }}>
-      <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', color: DARK.gold }}>Who is winning today</div>
-      <div style={{ fontSize: 16, fontWeight: 800, lineHeight: 1.35, marginTop: 6 }}>{liveLine}</div>
-      {paceHint ? <div style={{ fontSize: 12, color: DARK.muted, marginTop: 6, lineHeight: 1.4 }}>{paceHint}</div> : null}
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start' }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', color: DARK.cyan }}>
+            Today’s steps
+          </div>
+          <div style={{ fontSize: 34, fontWeight: 900, letterSpacing: '-0.04em', marginTop: 4, color: DARK.text, fontVariantNumeric: 'tabular-nums' }}>
+            {fmt(mySteps)}
+          </div>
+          <div style={{ fontSize: 12, color: DARK.muted, marginTop: 2 }}>
+            {me ? 'Your steps today' : `${personLabel(hero)} today`} · goal {fmt(TODAY_GOAL)}
+          </div>
+        </div>
+        <div style={{ flexShrink: 0 }}>
+          <Ring value={mySteps} max={TODAY_GOAL} color={DARK.cyan} label={`${goalPct}%`} size={78} stroke={7} />
+        </div>
+      </div>
+
+      <div style={{ marginTop: 12, height: 8, borderRadius: 999, background: 'rgba(148,163,184,0.14)', overflow: 'hidden' }}>
+        <div style={{
+          width: `${goalPct}%`,
+          height: '100%',
+          borderRadius: 999,
+          background: 'linear-gradient(90deg, #22d3ee, #67e8f9)',
+        }} />
+      </div>
+
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+        gap: 8,
+        marginTop: 12,
+      }}>
+        <div style={{
+          borderRadius: 16,
+          padding: '10px 8px',
+          background: 'rgba(15,23,42,0.65)',
+          border: '1px solid rgba(148,163,184,0.16)',
+          minWidth: 0,
+        }}>
+          <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: DARK.dim }}>Rank</div>
+          <div style={{ fontSize: 20, fontWeight: 900, marginTop: 4, color: myRank === 1 ? DARK.gold : DARK.text }}>
+            {myRank ? `#${myRank}` : '—'}
+          </div>
+          <div style={{ fontSize: 11, color: DARK.muted, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            of {people.length}
+          </div>
+        </div>
+        <div style={{
+          borderRadius: 16,
+          padding: '10px 8px',
+          background: 'rgba(15,23,42,0.65)',
+          border: '1px solid rgba(148,163,184,0.16)',
+          minWidth: 0,
+        }}>
+          <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: DARK.dim }}>Leader</div>
+          <div style={{ fontSize: 18, fontWeight: 900, marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>{fmt(leaderSteps)}</div>
+          <div style={{ fontSize: 11, color: DARK.muted, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {personLabel(leader)}
+          </div>
+        </div>
+        <div style={{
+          borderRadius: 16,
+          padding: '10px 8px',
+          background: 'rgba(15,23,42,0.65)',
+          border: '1px solid rgba(148,163,184,0.16)',
+          minWidth: 0,
+        }}>
+          <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: DARK.dim }}>Family</div>
+          <div style={{ fontSize: 18, fontWeight: 900, marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>{short(familyToday)}</div>
+          <div style={{ fontSize: 11, color: DARK.muted, marginTop: 2 }}>today total</div>
+        </div>
+      </div>
+
+      <div style={{ marginTop: 12, fontSize: 13, fontWeight: 700, lineHeight: 1.35, color: DARK.text }}>
+        {statusLine}
+      </div>
     </section>
   );
 }
@@ -1829,6 +1901,7 @@ export function GroupBoardView({
         .gh-streak-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
       `}</style>
       <TodayStrip people={people} me={me} />
+
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, padding: '0 2px', flexWrap: 'wrap', minWidth: 0, width: '100%' }}>
         <div style={{ minWidth: 0, flex: '1 1 160px' }}>
           <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', color: DARK.dim }}>Family steps</div>
@@ -1863,37 +1936,17 @@ export function GroupBoardView({
         </div>
       </div>
 
-      {race?.startedOn ? (
-        <div style={{
-          borderRadius: 18,
-          padding: '12px 14px',
-          background: 'rgba(34,211,238,0.12)',
-          border: '1px solid rgba(34,211,238,0.32)',
-        }}>
-          <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', color: DARK.cyan }}>Data collection started</div>
-          <div style={{ fontSize: 20, fontWeight: 800, color: DARK.text, marginTop: 4 }}>
-            {niceDate(race.startedOn)}{race.endedOn ? ` – ${niceDate(race.endedOn)}` : ' · still running'}
-          </div>
-          <div style={{ fontSize: 13, color: DARK.muted, marginTop: 4 }}>
-            Totals, best day, best week, avg/day and dashboards count only from this date.
-            {me?.avgDailySteps ? ` Your average is ${fmt(me.avgDailySteps)} steps/day.` : ''}
-          </div>
-        </div>
-      ) : (
-        <div style={{
-          borderRadius: 18,
-          padding: '12px 14px',
-          background: 'rgba(251,191,36,0.10)',
-          border: '1px solid rgba(251,191,36,0.28)',
-        }}>
-          <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', color: DARK.gold }}>Data collection started</div>
-          <div style={{ fontSize: 18, fontWeight: 800, color: DARK.text, marginTop: 4 }}>All saved steps</div>
-          <div style={{ fontSize: 13, color: DARK.muted, marginTop: 4 }}>
-            No race start date yet, so dashboards use every day we have.
-            {me?.avgDailySteps ? ` Your average is ${fmt(me.avgDailySteps)} steps/day.` : ''}
-          </div>
-        </div>
-      )}
+      <Slice>
+        <Leaderboard
+          title="Steps today"
+          hint="Who has more steps today"
+          rows={people}
+          valueKey="todaySteps"
+          hrKey="todayAvgHeartRate"
+          accent={DARK.cyan}
+        />
+        <TodayBarChart people={people} />
+      </Slice>
 
       <Slice>
         <Leaderboard
@@ -1925,18 +1978,6 @@ export function GroupBoardView({
 
       <Slice>
         <TotalLineChart people={people} />
-      </Slice>
-
-      <Slice>
-        <Leaderboard
-          title="Steps today"
-          hint="Who has more steps today"
-          rows={people}
-          valueKey="todaySteps"
-          hrKey="todayAvgHeartRate"
-          accent={DARK.cyan}
-        />
-        <TodayBarChart people={people} />
       </Slice>
 
       <Slice>
