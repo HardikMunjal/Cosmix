@@ -1938,18 +1938,6 @@ export function GroupBoardView({
 
       <Slice>
         <Leaderboard
-          title="Steps today"
-          hint="Who has more steps today"
-          rows={people}
-          valueKey="todaySteps"
-          hrKey="todayAvgHeartRate"
-          accent={DARK.cyan}
-        />
-        <TodayBarChart people={people} />
-      </Slice>
-
-      <Slice>
-        <Leaderboard
           title="Total steps"
           hint={race?.startedOn
             ? `Everyone’s total from ${niceDate(race.startedOn)}${race.endedOn ? ` – ${niceDate(race.endedOn)}` : ''}`
@@ -1959,6 +1947,7 @@ export function GroupBoardView({
           hrKey="avgHeartRate"
           accent={DARK.gold}
         />
+        <GoalDaysBoard people={people} />
         <Leaderboard
           title="Avg steps / day"
           hint="Most important pace figure · higher average wins long term"
@@ -1967,7 +1956,18 @@ export function GroupBoardView({
           hrKey="avgHeartRate"
           accent={DARK.cyan}
         />
-        <GoalDaysBoard people={people} />
+      </Slice>
+
+      <Slice>
+        <Leaderboard
+          title="Steps today"
+          hint="Who has more steps today"
+          rows={people}
+          valueKey="todaySteps"
+          hrKey="todayAvgHeartRate"
+          accent={DARK.cyan}
+        />
+        <TodayBarChart people={people} />
       </Slice>
 
       <Slice>
