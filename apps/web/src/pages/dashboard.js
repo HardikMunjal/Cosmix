@@ -4052,7 +4052,19 @@ export default function Dashboard() {
           style={{ display: activeTab === 'friends' ? 'grid' : 'none', borderRadius: '28px', border: 'none', background: 'transparent', padding: 0, boxShadow: 'none', overflow: 'hidden', width: '100%', maxWidth: '100%', minWidth: 0 }}
           className="dashboard-panel dashboard-tab-surface dashboard-tab-surface--friends"
         >
-          <FriendsDashboard user={user} theme={theme} apiBase={API_BASE} isNarrow={isNarrowScreen} />
+          <FriendsDashboard
+            user={user}
+            theme={theme}
+            apiBase={API_BASE}
+            isNarrow={isNarrowScreen}
+            forceSync={String(router.query.syncFit || '') === '1'}
+            onForceSyncHandled={() => {
+              if (!router.isReady) return;
+              const nextQuery = { ...router.query };
+              delete nextQuery.syncFit;
+              router.replace({ pathname: '/dashboard', query: nextQuery }, undefined, { shallow: true });
+            }}
+          />
         </section>
 
         <section

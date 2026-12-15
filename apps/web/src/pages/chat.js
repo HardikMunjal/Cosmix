@@ -3017,7 +3017,7 @@ export default function ChatPage() {
                           void updatePushPreferences({ wellnessReminderEnabled: event.target.checked });
                         }}
                       />
-                      {' '}Notify once daily if yesterday's activity is missing
+                      {' '}Daily health reminders (missing activity + random Fit/watch sync nudge)
                     </label>
                 <button
                   type="button"

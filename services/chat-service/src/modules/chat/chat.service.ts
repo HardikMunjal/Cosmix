@@ -574,12 +574,47 @@ export class ChatService {
         return this.hasWellnessActivity(entry);
     }
 
+    private parseHmToMinutes(value: string) {
+        const match = String(value || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+        if (!match) return null;
+        const hour = Number(match[1]);
+        const minute = Number(match[2]);
+        if (!Number.isFinite(hour) || !Number.isFinite(minute) || hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+            return null;
+        }
+        return (hour * 60) + minute;
+    }
+
+    private minutesToHm(totalMinutes: number) {
+        const safe = ((Number(totalMinutes) % (24 * 60)) + (24 * 60)) % (24 * 60);
+        const hour = Math.floor(safe / 60);
+        const minute = safe % 60;
+        return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+    }
+
+    /** Stable per-user random local time inside the daily Fit sync window. */
+    private fitSyncHmForUser(username: string, reminderDate: string, startHm: string, endHm: string) {
+        const start = this.parseHmToMinutes(startHm) ?? (10 * 60);
+        let end = this.parseHmToMinutes(endHm) ?? (20 * 60);
+        if (end <= start) end = start + 1;
+        const span = end - start;
+        const key = `${String(username || '').trim().toLowerCase()}|${reminderDate}|fit-sync`;
+        let hash = 2166136261;
+        for (let i = 0; i < key.length; i += 1) {
+            hash ^= key.charCodeAt(i);
+            hash = Math.imul(hash, 16777619);
+        }
+        return this.minutesToHm(start + (hash >>> 0) % span);
+    }
+
     private startWellnessReminderScheduler() {
         if (this.reminderTimer) return;
         this.reminderTimer = setInterval(() => {
             void this.runDailyWellnessReminderTick();
+            void this.runDailyFitSyncReminderTick();
         }, 60 * 1000);
         void this.runDailyWellnessReminderTick();
+        void this.runDailyFitSyncReminderTick();
     }
 
     private async runDailyWellnessReminderTick() {
@@ -628,6 +663,50 @@ export class ChatService {
                 body: `You haven't logged wellness data for ${missingActivityDate}. Tap to add it now.`,
                 url: addActivityUrl,
                 tag: `wellness-${username}-${reminderDate}`,
+            }, {
+                type: 'wellness',
+            });
+        }
+    }
+
+    private async runDailyFitSyncReminderTick() {
+        if (!this.webPushEnabled() || !this.hasDatabase()) return;
+
+        const reminderTimezone = String(process.env.WELLNESS_REMINDER_TIMEZONE || 'Asia/Kolkata').trim();
+        const windowStart = String(process.env.FIT_SYNC_REMINDER_WINDOW_START || '10:00').trim();
+        const windowEnd = String(process.env.FIT_SYNC_REMINDER_WINDOW_END || '20:00').trim();
+        const nowHm = this.hmInTimezone(reminderTimezone);
+        const reminderDate = this.dateInTimezone(reminderTimezone);
+        const pool = await this.ensureSchema();
+        const candidates = await pool?.query(
+            `SELECT DISTINCT s.username,
+                    COALESCE(p.mute_all, FALSE) AS mute_all,
+                    COALESCE(p.wellness_reminder_enabled, TRUE) AS wellness_reminder_enabled
+             FROM chat_push_subscriptions s
+             LEFT JOIN chat_push_preferences p ON p.username = s.username
+             WHERE COALESCE(p.wellness_reminder_enabled, TRUE) = TRUE
+               AND COALESCE(p.mute_all, FALSE) = FALSE`,
+        );
+
+        for (const row of candidates?.rows || []) {
+            const username = this.normalizeUsername(row.username);
+            const scheduledHm = this.fitSyncHmForUser(username, reminderDate, windowStart, windowEnd);
+            if (nowHm !== scheduledHm) continue;
+
+            const logInsert = await pool?.query(
+                `INSERT INTO chat_fit_sync_reminder_log (id, username, reminder_date, scheduled_hm, created_at)
+                 VALUES ($1, $2, $3::date, $4, $5)
+                 ON CONFLICT (username, reminder_date) DO NOTHING
+                 RETURNING id`,
+                [this.buildId('fit-sync-reminder'), username, reminderDate, scheduledHm, this.nowIso()],
+            );
+            if (!logInsert?.rows?.[0]) continue;
+
+            await this.sendPushToUsers([username], {
+                title: 'Sync your Cosmix steps',
+                body: 'Open Cosmix, then open Google Fit and your watch health app so today’s steps can sync.',
+                url: '/dashboard?tab=friends&syncFit=1',
+                tag: `fit-sync-${username}-${reminderDate}`,
             }, {
                 type: 'wellness',
             });
@@ -1202,6 +1281,15 @@ export class ChatService {
                     id TEXT PRIMARY KEY,
                     username TEXT NOT NULL,
                     reminder_date DATE NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    UNIQUE(username, reminder_date)
+                );
+
+                CREATE TABLE IF NOT EXISTS chat_fit_sync_reminder_log (
+                    id TEXT PRIMARY KEY,
+                    username TEXT NOT NULL,
+                    reminder_date DATE NOT NULL,
+                    scheduled_hm TEXT NOT NULL,
                     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                     UNIQUE(username, reminder_date)
                 );

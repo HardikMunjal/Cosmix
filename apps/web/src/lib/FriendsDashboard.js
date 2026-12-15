@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StepAvatar } from './StepAvatar';
 import { GroupBoardView } from './GroupBoardView';
 import { hydrateGroupMembers } from './hydrateGroupAvatars';
@@ -73,7 +73,7 @@ async function loadChatFriends(user) {
   }).filter(Boolean);
 }
 
-export function FriendsDashboard({ user, theme, apiBase, isNarrow }) {
+export function FriendsDashboard({ user, theme, apiBase, isNarrow, forceSync = false, onForceSyncHandled }) {
   const uid = String(user?.id || user?.email || user?.username || '').trim();
   const me = ownerMember(user);
   const [groups, setGroups] = useState([]);
@@ -90,6 +90,7 @@ export function FriendsDashboard({ user, theme, apiBase, isNarrow }) {
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState('');
   const [manageTab, setManageTab] = useState('actions'); // actions | people | watch | create
+  const forceSyncHandledRef = useRef(false);
 
   const active = useMemo(
     () => groups.find((g) => g.id === activeId) || groups[0] || null,
@@ -166,6 +167,26 @@ export function FriendsDashboard({ user, theme, apiBase, isNarrow }) {
       setFriendsLoaded(true);
     });
   }, [menuOpen, manageTab, friendsLoaded, user]);
+
+  useEffect(() => {
+    if (!forceSync || !uid || forceSyncHandledRef.current) return;
+    forceSyncHandledRef.current = true;
+    setNotice('Open Google Fit and your watch health app once, then return here — Cosmix is syncing steps now.');
+    void (async () => {
+      try {
+        await runGoogleFitAutoSync({ userId: uid, apiBase, days: 14, force: true });
+        const shareCode = String(active?.shareCode || '').trim();
+        if (shareCode) await syncFamilyFit({ apiBase, shareCode, days: 14, force: true });
+        if (activeId) await refreshBoard(activeId, { sync: false });
+        fetch(`${apiBase}/wellness/google-fit/status/${encodeURIComponent(uid)}`)
+          .then((r) => r.json())
+          .then((fit) => setStatus(fit || null))
+          .catch(() => {});
+      } finally {
+        onForceSyncHandled?.();
+      }
+    })();
+  }, [forceSync, uid, apiBase, active?.shareCode, activeId, refreshBoard, onForceSyncHandled]);
 
   useEffect(() => {
     const fit = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('fit') : '';
@@ -511,6 +532,18 @@ export function FriendsDashboard({ user, theme, apiBase, isNarrow }) {
             </div>
           ) : null}
         </header>
+
+        <div style={{
+          padding: '10px 12px',
+          borderRadius: 14,
+          background: 'rgba(34,211,238,0.10)',
+          border: '1px solid rgba(34,211,238,0.28)',
+          color: ink,
+          fontSize: 13,
+          lineHeight: 1.45,
+        }}>
+          For fresh steps: open <strong>Google Fit</strong> and your <strong>watch health app</strong>, wait a moment, then tap Sync in Cosmix.
+        </div>
 
         {notice ? (
           <div style={{ padding: '10px 12px', borderRadius: 14, background: 'rgba(251,146,60,0.16)', border: '1px solid rgba(251,146,60,0.35)', color: ink, fontSize: 13 }}>
