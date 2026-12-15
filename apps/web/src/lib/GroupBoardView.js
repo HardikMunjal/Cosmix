@@ -521,10 +521,39 @@ function MyKpis({ me, people, race }) {
           {chase}
         </div>
       ) : null}
-      <div style={{ display: 'grid', justifyItems: 'center', marginBottom: 18, width: '100%', minWidth: 0 }}>
-        <Ring value={hero.totalSteps} max={maxTotal} color={DARK.gold} label="Total steps" size={128} stroke={11} />
-        <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.04em', marginTop: -4 }}>{fmt(hero.totalSteps)}</div>
-        <div style={{ fontSize: 12, color: DARK.muted }}>{raceFrom ? `From ${raceFrom}` : 'All saved steps'}</div>
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+        gap: 10,
+        marginBottom: 14,
+        width: '100%',
+        minWidth: 0,
+      }}>
+        <div style={{
+          borderRadius: 20,
+          padding: '14px 12px',
+          background: 'rgba(251,191,36,0.14)',
+          border: '1px solid rgba(251,191,36,0.35)',
+          minWidth: 0,
+        }}>
+          <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.1em', textTransform: 'uppercase', color: DARK.gold }}>Avg steps / day</div>
+          <div style={{ fontSize: 28, fontWeight: 900, letterSpacing: '-0.04em', marginTop: 6, color: DARK.text }}>{fmt(hero.avgDailySteps)}</div>
+          <div style={{ fontSize: 12, color: DARK.muted, marginTop: 4 }}>{raceFrom ? `Since ${raceFrom}` : 'Across tracked days'}</div>
+        </div>
+        <div style={{
+          borderRadius: 20,
+          padding: '14px 12px',
+          background: 'rgba(34,211,238,0.12)',
+          border: '1px solid rgba(34,211,238,0.32)',
+          minWidth: 0,
+        }}>
+          <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.1em', textTransform: 'uppercase', color: DARK.cyan }}>Total steps</div>
+          <div style={{ fontSize: 28, fontWeight: 900, letterSpacing: '-0.04em', marginTop: 6, color: DARK.text }}>{fmt(hero.totalSteps)}</div>
+          <div style={{ fontSize: 12, color: DARK.muted, marginTop: 4 }}>{raceFrom ? `From ${raceFrom}` : 'All saved steps'}</div>
+        </div>
+      </div>
+      <div style={{ display: 'grid', justifyItems: 'center', marginBottom: 14, width: '100%', minWidth: 0 }}>
+        <Ring value={hero.totalSteps} max={maxTotal} color={DARK.gold} label="Total vs group" size={112} stroke={10} />
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6, width: '100%', minWidth: 0 }}>
         <Ring value={hero.todaySteps} max={TODAY_GOAL} color={DARK.cyan} label="Today" />
@@ -538,14 +567,6 @@ function MyKpis({ me, people, race }) {
           label="Best week"
           value={fmt(hero.bestWeekSteps)}
           sub={hero.bestWeekStart ? `${niceDate(hero.bestWeekStart)} – ${niceDate(hero.bestWeekEnd)}` : ''}
-        />
-      </div>
-      <div style={{ marginTop: 8 }}>
-        <MiniStat
-          color={DARK.gold}
-          label="Average / day"
-          value={fmt(hero.avgDailySteps)}
-          sub={raceFrom ? `Since ${raceFrom}` : 'Days with steps'}
         />
       </div>
     </section>
@@ -568,6 +589,91 @@ function MiniStat({ color, label, value, sub }) {
       <div style={{ fontSize: 18, fontWeight: 800, letterSpacing: '-0.03em', marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value || '0'}</div>
       {sub ? <div style={{ fontSize: 11, color: DARK.muted, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{sub}</div> : null}
     </div>
+  );
+}
+
+function goalDayCounts(row) {
+  let days7k = 0;
+  let days10k = 0;
+  for (const point of row?.series || []) {
+    const steps = Number(point?.steps || 0);
+    if (steps >= 7000) days7k += 1;
+    if (steps >= 10000) days10k += 1;
+  }
+  return { days7k, days10k };
+}
+
+function GoalDaysBoard({ people }) {
+  const rows = people.map((row, index) => {
+    const counts = goalDayCounts(row);
+    return {
+      ...row,
+      color: userColor(row, index),
+      days7k: counts.days7k,
+      days10k: counts.days10k,
+    };
+  }).sort((a, b) => (b.days10k - a.days10k) || (b.days7k - a.days7k));
+  if (!rows.length) return null;
+  return (
+    <section style={{
+      borderRadius: 26,
+      overflow: 'hidden',
+      background: '#101a2c',
+      border: '1px solid rgba(52,211,153,0.28)',
+      width: '100%',
+      maxWidth: '100%',
+      minWidth: 0,
+      boxSizing: 'border-box',
+    }}>
+      <div style={{ padding: '14px 14px 8px' }}>
+        <div style={{ fontSize: 13, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: DARK.green }}>
+          7k & 10k days
+        </div>
+        <div style={{ fontSize: 12, color: DARK.muted, marginTop: 3 }}>
+          Days each person hit 7,000 and 10,000 steps
+        </div>
+      </div>
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'minmax(0, 1.4fr) 64px 64px',
+        gap: 8,
+        padding: '6px 14px 8px',
+        fontSize: 11,
+        fontWeight: 800,
+        letterSpacing: '0.06em',
+        textTransform: 'uppercase',
+        color: DARK.dim,
+      }}>
+        <div>Person</div>
+        <div style={{ textAlign: 'right' }}>7k days</div>
+        <div style={{ textAlign: 'right' }}>10k days</div>
+      </div>
+      {rows.map((row) => (
+        <div
+          key={`goal-${row.userId}`}
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 1.4fr) 64px 64px',
+            gap: 8,
+            alignItems: 'center',
+            padding: '11px 14px',
+            borderTop: '1px solid rgba(148,163,184,0.08)',
+            background: row.isSelf ? 'rgba(52,211,153,0.10)' : 'transparent',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+            <span style={{ width: 10, height: 10, borderRadius: 3, background: row.color, flexShrink: 0 }} />
+            <Name row={row} />
+          </div>
+          <div style={{ textAlign: 'right', fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: DARK.cyan }}>
+            {row.days7k}
+          </div>
+          <div style={{ textAlign: 'right', fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: DARK.gold }}>
+            {row.days10k}
+          </div>
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -686,14 +792,14 @@ function axisTicks(rawMax, rawMin = 0) {
   return { top, bottom, ticks };
 }
 
-function ScrollPlot({ height = 188, minInner = 240, yMax, yMin = 0, children }) {
+function ScrollPlot({ height = 188, minInner = 240, yMax, yMin = 0, rightPad = 16, children }) {
   const scrollRef = useRef(null);
   const [viewW, setViewW] = useState(240);
   const AXIS = 40;
   const padT = 16;
   const padB = 36;
   const padL = 10;
-  const padR = 16;
+  const padR = rightPad;
   const { top, bottom, ticks } = axisTicks(yMax, yMin);
   const plotWidth = Math.max(minInner + padL + padR, viewW || 0);
   const plotH = height - padT - padB;
@@ -839,8 +945,8 @@ function TodayBarChart({ people }) {
   if (!colored.length) return null;
   return (
     <ChartCard
-      title="Dashboard · today"
-      hint={`Everyone today · family ${fmt(family)} steps`}
+      title="Steps today"
+      hint={`Who walked more today · family total ${fmt(family)}`}
       accent={DARK.cyan}
     >
       <ScrollPlot height={198} minInner={Math.max(280, colored.length * 56)} yMax={max}>
@@ -918,8 +1024,8 @@ function WeeklyBarChart({ people }) {
 
   return (
     <ChartCard
-      title="Dashboard · week"
-      hint={dayKeys[0] ? `${niceDate(dayKeys[0])} – ${niceDate(dayKeys[dayKeys.length - 1])} · steps` : 'Weekly bars'}
+      title="Steps this week"
+      hint={dayKeys[0] ? `${niceDate(dayKeys[0])} – ${niceDate(dayKeys[dayKeys.length - 1])} · each day’s steps` : 'This week'}
       accent={DARK.violet}
     >
       <ScrollPlot height={198} minInner={Math.max(320, dayKeys.length * 52 + monthGaps * gapW)} yMax={max}>
@@ -1007,20 +1113,28 @@ function TotalLineChart({ people }) {
   const len = Math.max(1, ...(colored.map((row) => row.points.length)));
   const dates = colored[0]?.points.map((point) => point.date) || [];
 
+  const finals = colored
+    .map((row) => ({
+      ...row,
+      total: Number(row.points[row.points.length - 1]?.total || 0),
+    }))
+    .sort((a, b) => b.total - a.total);
+
   return (
-    <ChartCard title="Dashboard" hint="Running total over recent days · steps" accent={DARK.gold}>
-      <ScrollPlot height={198} minInner={Math.max(360, (len - 1) * 36)} yMax={max}>
+    <ChartCard title="Total steps over time" hint="Running total · how totals grow day by day" accent={DARK.gold}>
+      <ScrollPlot height={198} minInner={Math.max(360, (len - 1) * 36)} yMax={max} rightPad={56}>
         {({ yFor, padL, padR, padB, plotWidth, height }) => {
           const spacing = (plotWidth - padL - padR) / Math.max(1, len - 1);
           const xFor = (index) => padL + index * spacing;
           const labelEvery = len > 16 ? 5 : len > 8 ? 3 : 1;
           return (
             <g>
-              {colored.map((row) => {
+              {colored.map((row, rowIndex) => {
                 const d = row.points.map((point, index) => `${index === 0 ? 'M' : 'L'}${xFor(index).toFixed(1)} ${yFor(point.total).toFixed(1)}`).join(' ');
                 const last = row.points[row.points.length - 1];
                 const lastX = xFor(row.points.length - 1);
                 const lastY = yFor(last?.total || 0);
+                const labelX = Math.min(plotWidth - padR + 4, lastX + 6);
                 return (
                   <g key={row.userId}>
                     <path d={d} fill="none" stroke={row.color} strokeWidth={row.isSelf ? 3.4 : 2.6} strokeLinecap="round" opacity={1} />
@@ -1030,7 +1144,15 @@ function TotalLineChart({ people }) {
                       ) : null
                     ))}
                     {last ? (
-                      <text x={Math.min(plotWidth - 4, lastX + 8)} y={lastY + 3} fill={row.color} fontSize="10" fontWeight="700">{short(last.total)}</text>
+                      <text
+                        x={labelX}
+                        y={Math.max(14, Math.min(height - padB - 4, lastY + 3 + (rowIndex % 3) * 11 - 11))}
+                        fill={row.color}
+                        fontSize="10"
+                        fontWeight="700"
+                      >
+                        {short(last.total)}
+                      </text>
                     ) : null}
                   </g>
                 );
@@ -1055,6 +1177,19 @@ function TotalLineChart({ people }) {
         }}
       </ScrollPlot>
       <Legend people={colored} />
+      <div style={{ marginTop: 10, display: 'grid', gap: 6 }}>
+        {finals.map((row) => (
+          <div key={`end-${row.userId}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+              <span style={{ width: 10, height: 10, borderRadius: 3, background: row.color, flexShrink: 0 }} />
+              <span style={{ fontSize: 13, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{personLabel(row)}</span>
+            </div>
+            <span style={{ fontSize: 14, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: row.isSelf ? DARK.gold : DARK.text, flexShrink: 0 }}>
+              {fmt(row.total)}
+            </span>
+          </div>
+        ))}
+      </div>
     </ChartCard>
   );
 }
@@ -1074,8 +1209,8 @@ function DailyStepsChart({ people }) {
 
   return (
     <ChartCard
-      title="Dashboard 1 · day"
-      hint={dayKeys[0] ? `${niceDate(dayKeys[0])} – ${niceDate(dayKeys[dayKeys.length - 1])} · steps` : 'Daily steps'}
+      title="Daily steps"
+      hint={dayKeys[0] ? `${niceDate(dayKeys[0])} – ${niceDate(dayKeys[dayKeys.length - 1])} · each day` : 'Daily steps'}
       accent={DARK.cyan}
     >
       <ScrollPlot height={198} minInner={Math.max(380, (len - 1) * 44)} yMax={max}>
@@ -1125,85 +1260,46 @@ function DailyStepsChart({ people }) {
   );
 }
 
-function MonthBarChart({ people }) {
-  const dayKeys = seriesDays(people, 30);
-  const colored = people.map((row, index) => ({ ...row, color: userColor(row, index) }));
-  const totals = dayKeys.map((day) => colored.reduce((sum, row) => {
-    const hit = (row.series || []).find((point) => point.date === day);
-    return sum + Number(hit?.steps || 0);
-  }, 0));
-  const max = Math.max(1, ...totals);
-  const monthGaps = dayKeys.reduce((n, day, i) => n + (i && monthKey(day) !== monthKey(dayKeys[i - 1]) ? 1 : 0), 0);
-  const gapW = 16;
-
+function MonthBarChart({ people, monthHint }) {
+  const ranked = sorted(people, 'monthSteps').map((row, index) => ({ ...row, color: userColor(row, index) }));
+  const max = Math.max(1, ...ranked.map((row) => Number(row.monthSteps || 0)));
+  if (!ranked.length) return null;
   return (
     <ChartCard
-      title="Dashboard · month"
-      hint={dayKeys[0] ? `${monthName(dayKeys[0])} ${dayNum(dayKeys[0])} – ${monthName(dayKeys[dayKeys.length - 1])} ${dayNum(dayKeys[dayKeys.length - 1])} · steps` : 'Month'}
+      title="Steps this month"
+      hint={monthHint || 'Simple month totals for everyone'}
       accent={DARK.orange}
     >
-      <ScrollPlot height={198} minInner={Math.max(520, dayKeys.length * 22 + monthGaps * gapW)} yMax={max}>
-        {({ yFor, padL, padR, padB, padT, plotWidth, height }) => {
-          const inner = plotWidth - padL - padR - monthGaps * gapW;
-          const groupW = inner / Math.max(1, dayKeys.length);
-          let xCursor = padL;
-          const laid = dayKeys.map((day, i) => {
-            if (i && monthKey(day) !== monthKey(dayKeys[i - 1])) xCursor += gapW;
-            const x = xCursor;
-            xCursor += groupW;
-            return { day, x, monthStart: !i || monthKey(day) !== monthKey(dayKeys[i - 1]) };
-          });
-          const labelEvery = dayKeys.length > 20 ? 4 : 2;
+      <div style={{ display: 'grid', gap: 10, marginTop: 4 }}>
+        {ranked.map((row, index) => {
+          const value = Number(row.monthSteps || 0);
+          const width = Math.max(6, (value / max) * 100);
           return (
-            <g>
-              {laid.map((slot, index) => {
-                const barW = Math.max(8, groupW - 4);
-                const x = slot.x + (groupW - barW) / 2;
-                const showLabel = slot.monthStart || index === laid.length - 1 || index % labelEvery === 0;
-                const rects = [];
-                let stacked = 0;
-                colored.forEach((row) => {
-                  const hit = (row.series || []).find((point) => point.date === slot.day);
-                  const steps = Number(hit?.steps || 0);
-                  const y0 = yFor(stacked);
-                  stacked += steps;
-                  const y1 = yFor(stacked);
-                  rects.push(
-                    <rect
-                      key={`${slot.day}-${row.userId}`}
-                      x={x}
-                      y={y1}
-                      width={barW}
-                      height={Math.max(0, y0 - y1)}
-                      fill={row.color}
-                      opacity={row.isSelf ? 1 : 0.78}
-                      rx="2"
-                    />,
-                  );
-                });
-                return (
-                  <g key={slot.day}>
-                    {slot.monthStart && slot.x > padL ? (
-                      <line x1={slot.x - gapW / 2} y1={padT} x2={slot.x - gapW / 2} y2={height - padB} stroke="rgba(148,163,184,0.32)" strokeWidth="1" strokeDasharray="3 4" />
-                    ) : null}
-                    {rects}
-                    {showLabel ? xTickLabel({
-                      x: x + barW / 2,
-                      top: dayNum(slot.day),
-                      sub: slot.monthStart || index === 0 ? monthName(slot.day) : '',
-                      height,
-                      padB,
-                    }) : (
-                      <line x1={x + barW / 2} y1={height - padB} x2={x + barW / 2} y2={height - padB + 3} stroke="rgba(148,163,184,0.22)" strokeWidth="1" />
-                    )}
-                  </g>
-                );
-              })}
-            </g>
+            <div key={`month-bar-${row.userId}`} style={{ minWidth: 0 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'baseline', marginBottom: 5 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                  <span style={{ fontSize: 12, fontWeight: 800, color: DARK.dim, width: 16 }}>{index + 1}</span>
+                  <span style={{ width: 10, height: 10, borderRadius: 3, background: row.color, flexShrink: 0 }} />
+                  <span style={{ fontSize: 13, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {personLabel(row)}{row.isSelf ? ' · you' : ''}
+                  </span>
+                </div>
+                <span style={{ fontSize: 14, fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: row.isSelf ? DARK.orange : DARK.text, flexShrink: 0 }}>
+                  {fmt(value)}
+                </span>
+              </div>
+              <div style={{ height: 10, borderRadius: 999, background: 'rgba(148,163,184,0.12)', overflow: 'hidden' }}>
+                <div style={{
+                  width: `${width}%`,
+                  height: '100%',
+                  borderRadius: 999,
+                  background: `linear-gradient(90deg, ${row.color}, ${hexAlpha(row.color, 0.55)})`,
+                }} />
+              </div>
+            </div>
           );
-        }}
-      </ScrollPlot>
-      <Legend people={colored} />
+        })}
+      </div>
     </ChartCard>
   );
 }
@@ -1261,8 +1357,8 @@ function MyWeekPanel({ me }) {
       overflow: 'hidden',
       maxWidth: '100%',
     }}>
-      <DashLabel accent={DARK.pink}>Your week</DashLabel>
-      <div style={{ fontSize: 12, color: DARK.muted, marginTop: 4 }}>{weekHint} · personal progress</div>
+      <DashLabel accent={DARK.pink}>Your week in detail</DashLabel>
+      <div style={{ fontSize: 12, color: DARK.muted, marginTop: 4 }}>{weekHint} · only your steps and heart rate</div>
 
       <div style={{ marginTop: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}>
@@ -1800,14 +1896,40 @@ export function GroupBoardView({
       )}
 
       <Slice>
+        <Leaderboard
+          title="Total steps"
+          hint={race?.startedOn
+            ? `Everyone’s total from ${niceDate(race.startedOn)}${race.endedOn ? ` – ${niceDate(race.endedOn)}` : ''}`
+            : 'Everyone’s total steps'}
+          rows={people}
+          valueKey="totalSteps"
+          hrKey="avgHeartRate"
+          accent={DARK.gold}
+        />
+        <Leaderboard
+          title="Avg steps / day"
+          hint="Most important pace figure · higher average wins long term"
+          rows={people}
+          valueKey="avgDailySteps"
+          hrKey="avgHeartRate"
+          accent={DARK.cyan}
+        />
+        <GoalDaysBoard people={people} />
+      </Slice>
+
+      <Slice>
         <MyKpis me={me} people={people} race={race} />
         <StreakStrip people={people} />
         <MedalsBar people={people} />
       </Slice>
 
       <Slice>
+        <TotalLineChart people={people} />
+      </Slice>
+
+      <Slice>
         <Leaderboard
-          title="Today · everyone"
+          title="Steps today"
           hint="Who has more steps today"
           rows={people}
           valueKey="todaySteps"
@@ -1818,27 +1940,13 @@ export function GroupBoardView({
       </Slice>
 
       <Slice>
-        <Leaderboard
-          title={race?.startedOn ? (race.live ? 'This race · everyone' : 'Last race · everyone') : 'All time · everyone'}
-          hint={race?.startedOn
-            ? `From ${niceDate(race.startedOn)}${race.endedOn ? ` – ${niceDate(race.endedOn)}` : ' · now'}`
-            : 'All saved steps'}
-          rows={people}
-          valueKey="totalSteps"
-          hrKey="avgHeartRate"
-          accent={race?.startedOn ? DARK.cyan : DARK.gold}
-        />
-        <TotalLineChart people={people} />
-      </Slice>
-
-      <Slice>
-        <Leaderboard title="This month · everyone" hint={monthHint} rows={people} valueKey="monthSteps" hrKey="avgHeartRate" accent={DARK.orange} />
-        <MonthBarChart people={people} />
-      </Slice>
-
-      <Slice>
-        <Leaderboard title="This week · everyone" hint={weekHint} rows={people} valueKey="weekSteps" hrKey="weekAvgHeartRate" accent={DARK.violet} />
+        <Leaderboard title="Steps this week" hint={weekHint} rows={people} valueKey="weekSteps" hrKey="weekAvgHeartRate" accent={DARK.violet} />
         <WeeklyBarChart people={people} />
+      </Slice>
+
+      <Slice>
+        <Leaderboard title="Steps this month" hint={monthHint} rows={people} valueKey="monthSteps" hrKey="avgHeartRate" accent={DARK.orange} />
+        <MonthBarChart people={people} monthHint={monthHint} />
       </Slice>
 
       <Slice>
