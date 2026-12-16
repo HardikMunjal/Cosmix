@@ -1,6 +1,178 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { StepAvatar } from './StepAvatar';
 
+function lastSeriesDays(row, count = 5) {
+  const series = Array.isArray(row?.series) ? row.series : [];
+  return series.slice(-count).map((point) => ({
+    date: point.date,
+    steps: Number(point.steps || 0),
+  }));
+}
+
+function PersonStatsPopup({ person, onClose }) {
+  if (!person) return null;
+  const goals = goalDayCounts(person);
+  const last5 = lastSeriesDays(person, 5);
+  const maxLast = Math.max(1, ...last5.map((day) => day.steps), TODAY_GOAL);
+  const color = userColor(person, 0);
+  const tiles = [
+    { label: 'Highest day', value: fmt(person.bestDaySteps), sub: niceDate(person.bestDayDate) || 'Best single day', accent: DARK.pink },
+    { label: 'Avg / day', value: fmt(person.avgDailySteps), sub: 'Across tracked days', accent: DARK.cyan },
+    { label: 'Total steps', value: fmt(person.totalSteps), sub: 'All counted steps', accent: DARK.gold },
+    { label: 'Today', value: fmt(person.todaySteps), sub: `Goal ${fmt(TODAY_GOAL)}`, accent: DARK.cyan },
+    { label: 'This week', value: fmt(person.weekSteps), sub: 'Last 7 days', accent: DARK.violet },
+    { label: 'This month', value: fmt(person.monthSteps), sub: 'Calendar month', accent: DARK.orange },
+    { label: '7k days', value: String(goals.days7k), sub: 'Days ≥ 7,000', accent: DARK.cyan },
+    { label: '10k days', value: String(goals.days10k), sub: 'Days ≥ 10,000', accent: DARK.gold },
+  ];
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${personLabel(person)} stats`}
+      onClick={onClose}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 80,
+        background: 'rgba(2,6,23,0.72)',
+        display: 'grid',
+        alignItems: 'end',
+        padding: '12px 10px 18px',
+        boxSizing: 'border-box',
+      }}
+    >
+      <div
+        onClick={(event) => event.stopPropagation()}
+        style={{
+          width: '100%',
+          maxWidth: 520,
+          margin: '0 auto',
+          maxHeight: '88vh',
+          overflowY: 'auto',
+          borderRadius: 24,
+          background: 'linear-gradient(180deg, #152033 0%, #0b1220 100%)',
+          border: '1px solid rgba(148,163,184,0.28)',
+          boxShadow: '0 24px 60px rgba(0,0,0,0.55)',
+          padding: '14px 14px 18px',
+          color: DARK.text,
+          boxSizing: 'border-box',
+        }}
+      >
+        <div style={{ width: 42, height: 4, borderRadius: 999, background: 'rgba(148,163,184,0.35)', margin: '0 auto 12px' }} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <StepAvatar user={person} size={56} theme={DARK} rank={person.isSelf ? 1 : undefined} />
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', color: color }}>
+              Member stats
+            </div>
+            <div style={{ fontSize: 22, fontWeight: 900, letterSpacing: '-0.03em', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {personLabel(person)}{person.isSelf ? ' · you' : ''}
+            </div>
+            <div style={{ fontSize: 12, color: DARK.muted, marginTop: 3 }}>
+              {streakCopy(person)}{hrOf(person, 'avgHeartRate') ? ` · ${hrOf(person, 'avgHeartRate')}` : ''}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{
+              border: '1px solid rgba(148,163,184,0.28)',
+              background: 'rgba(15,23,42,0.8)',
+              color: DARK.text,
+              borderRadius: 999,
+              padding: '8px 12px',
+              fontWeight: 800,
+              fontSize: 12,
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            Close
+          </button>
+        </div>
+
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+          gap: 8,
+          marginTop: 14,
+        }}>
+          {tiles.map((tile) => (
+            <div
+              key={tile.label}
+              style={{
+                borderRadius: 16,
+                padding: '10px 10px',
+                background: hexAlpha(tile.accent, 0.10),
+                border: `1px solid ${hexAlpha(tile.accent, 0.28)}`,
+                minWidth: 0,
+              }}
+            >
+              <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: tile.accent }}>{tile.label}</div>
+              <div style={{ fontSize: 20, fontWeight: 900, letterSpacing: '-0.03em', marginTop: 4, fontVariantNumeric: 'tabular-nums' }}>{tile.value}</div>
+              <div style={{ fontSize: 11, color: DARK.muted, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tile.sub}</div>
+            </div>
+          ))}
+        </div>
+
+        <div style={{
+          marginTop: 14,
+          borderRadius: 18,
+          padding: '12px 12px 14px',
+          background: 'rgba(15,23,42,0.72)',
+          border: '1px solid rgba(148,163,184,0.16)',
+        }}>
+          <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: '0.1em', textTransform: 'uppercase', color: DARK.cyan }}>
+            Last 5 days
+          </div>
+          {last5.length ? (
+            <div style={{ display: 'grid', gridTemplateColumns: `repeat(${last5.length}, minmax(0, 1fr))`, gap: 8, marginTop: 12, alignItems: 'end', minHeight: 110 }}>
+              {last5.map((day) => {
+                const height = Math.max(8, Math.round((day.steps / maxLast) * 88));
+                const hit10 = day.steps >= 10000;
+                const hit7 = day.steps >= 7000;
+                return (
+                  <div key={day.date} style={{ display: 'grid', justifyItems: 'center', gap: 6, minWidth: 0 }}>
+                    <div style={{ fontSize: 10, fontWeight: 800, color: hit10 ? DARK.gold : hit7 ? DARK.cyan : DARK.muted }}>
+                      {day.steps ? short(day.steps) : '—'}
+                    </div>
+                    <div style={{
+                      width: '100%',
+                      maxWidth: 34,
+                      height,
+                      borderRadius: 10,
+                      background: hit10
+                        ? `linear-gradient(180deg, ${DARK.gold}, ${hexAlpha(DARK.gold, 0.45)})`
+                        : hit7
+                          ? `linear-gradient(180deg, ${DARK.cyan}, ${hexAlpha(DARK.cyan, 0.4)})`
+                          : `linear-gradient(180deg, ${color}, ${hexAlpha(color, 0.35)})`,
+                    }} />
+                    <div style={{ fontSize: 10, fontWeight: 700, color: DARK.muted }}>{dayNum(day.date)}</div>
+                    <div style={{ fontSize: 9, color: DARK.dim }}>{weekday(day.date)}</div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div style={{ marginTop: 10, fontSize: 13, color: DARK.muted }}>No recent day data yet.</div>
+          )}
+          <div style={{ marginTop: 10, fontSize: 11, color: DARK.dim }}>
+            Gold bar = 10k day · cyan tint = 7k day
+          </div>
+        </div>
+
+        {(person.bestWeekSteps || person.bestDaySteps) ? (
+          <div style={{ marginTop: 12, fontSize: 12, color: DARK.muted, lineHeight: 1.45 }}>
+            Best week: <span style={{ color: DARK.text, fontWeight: 700 }}>{fmt(person.bestWeekSteps)}</span>
+            {person.bestWeekStart ? ` (${niceDate(person.bestWeekStart)} – ${niceDate(person.bestWeekEnd)})` : ''}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 const DARK = {
   text: '#f1f5f9',
   muted: '#94a3b8',
@@ -524,30 +696,38 @@ function MedalsBar({ people }) {
   );
 }
 
-function StreakStrip({ people }) {
+function StreakStrip({ people, onPersonOpen }) {
   if (!people.length) return null;
   return (
     <div className="gh-streak-scroll" style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 2 }}>
       {people.map((row) => (
-        <div key={`st-${row.userId}`} style={{
-          flex: '0 0 auto',
-          borderRadius: 16,
-          padding: '8px 10px',
-          background: row.streakLive ? 'rgba(251,146,60,0.14)' : 'rgba(148,163,184,0.08)',
-          border: `1px solid ${row.streakLive ? 'rgba(251,146,60,0.35)' : 'rgba(148,163,184,0.16)'}`,
-          minWidth: 108,
-        }}>
+        <button
+          key={`st-${row.userId}`}
+          type="button"
+          onClick={onPersonOpen ? () => onPersonOpen(row) : undefined}
+          style={{
+            flex: '0 0 auto',
+            borderRadius: 16,
+            padding: '8px 10px',
+            background: row.streakLive ? 'rgba(251,146,60,0.14)' : 'rgba(148,163,184,0.08)',
+            border: `1px solid ${row.streakLive ? 'rgba(251,146,60,0.35)' : 'rgba(148,163,184,0.16)'}`,
+            minWidth: 108,
+            textAlign: 'left',
+            color: 'inherit',
+            cursor: onPersonOpen ? 'pointer' : 'default',
+          }}
+        >
           <div style={{ fontSize: 12, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{personLabel(row)}</div>
           <div style={{ fontSize: 12, color: row.streakDays ? DARK.orange : DARK.muted, marginTop: 3 }}>
             {row.streakDays ? `🔥 ${row.streakDays}d 10k` : 'no 10k'} {row.streakBrokenYesterday && !row.streakDays ? 'broken' : ''}
           </div>
-        </div>
+        </button>
       ))}
     </div>
   );
 }
 
-function MyKpis({ me, people, race }) {
+function MyKpis({ me, people, race, onPersonOpen }) {
   const hero = me || people[0] || null;
   if (!hero) return null;
   const raceFrom = race?.startedOn ? niceDate(race.startedOn) : '';
@@ -567,7 +747,7 @@ function MyKpis({ me, people, race }) {
       overflow: 'hidden',
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-        <StepAvatar user={hero} size={52} theme={DARK} rank={1} />
+        <StepAvatar user={hero} size={52} theme={DARK} rank={1} onClick={onPersonOpen ? () => onPersonOpen(hero) : undefined} />
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', color: DARK.cyan }}>
             {me ? 'Your stats' : 'Stats'}
@@ -675,7 +855,7 @@ function goalDayCounts(row) {
   return { days7k, days10k };
 }
 
-function GoalDaysBoard({ people }) {
+function GoalDaysBoard({ people, onPersonOpen }) {
   const rows = people.map((row, index) => {
     const counts = goalDayCounts(row);
     return {
@@ -723,6 +903,15 @@ function GoalDaysBoard({ people }) {
       {rows.map((row) => (
         <div
           key={`goal-${row.userId}`}
+          role={onPersonOpen ? 'button' : undefined}
+          tabIndex={onPersonOpen ? 0 : undefined}
+          onClick={onPersonOpen ? () => onPersonOpen(row) : undefined}
+          onKeyDown={onPersonOpen ? (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              onPersonOpen(row);
+            }
+          } : undefined}
           style={{
             display: 'grid',
             gridTemplateColumns: 'minmax(0, 1.4fr) 64px 64px',
@@ -731,10 +920,11 @@ function GoalDaysBoard({ people }) {
             padding: '11px 14px',
             borderTop: '1px solid rgba(148,163,184,0.08)',
             background: row.isSelf ? 'rgba(52,211,153,0.10)' : 'transparent',
+            cursor: onPersonOpen ? 'pointer' : 'default',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-            <span style={{ width: 10, height: 10, borderRadius: 3, background: row.color, flexShrink: 0 }} />
+            <StepAvatar user={row} size={28} theme={DARK} onClick={onPersonOpen ? () => onPersonOpen(row) : undefined} />
             <Name row={row} />
           </div>
           <div style={{ textAlign: 'right', fontWeight: 800, fontVariantNumeric: 'tabular-nums', color: DARK.cyan }}>
@@ -749,7 +939,7 @@ function GoalDaysBoard({ people }) {
   );
 }
 
-function Leaderboard({ title, hint, rows, valueKey, hrKey, accent }) {
+function Leaderboard({ title, hint, rows, valueKey, hrKey, accent, onPersonOpen }) {
   const ranked = sorted(rows, valueKey);
   const max = Math.max(1, ...ranked.map((row) => Number(row[valueKey] || 0)));
   const meRank = rankOf(ranked, (row) => row.isSelf);
@@ -789,7 +979,13 @@ function Leaderboard({ title, hint, rows, valueKey, hrKey, accent }) {
                   <span style={{ fontSize: 13, fontWeight: 800, color: DARK.dim }}>{index + 1}</span>
                 )}
               </div>
-              <StepAvatar user={row} size={36} theme={DARK} rank={index + 1} />
+              <StepAvatar
+                user={row}
+                size={36}
+                theme={DARK}
+                rank={index + 1}
+                onClick={onPersonOpen ? () => onPersonOpen(row) : undefined}
+              />
               <span style={{ width: 12, height: 12, borderRadius: 4, background: userColor(row, index), flexShrink: 0, boxShadow: `0 0 0 1px rgba(255,255,255,0.18)` }} />
               <Name row={row} />
               <div style={{ textAlign: 'right', flexShrink: 0 }}>
@@ -1800,7 +1996,7 @@ function RaceBar({ race, isOwner, busy, onRaceAction }) {
   );
 }
 
-function MemberPhotos({ people, isOwner, busy, onSetPhoto }) {
+function MemberPhotos({ people, isOwner, busy, onSetPhoto, onPersonOpen }) {
   const others = (people || []).filter((row) => !row.isSelf);
   if (!isOwner || !onSetPhoto || !others.length) return null;
   return (
@@ -1814,11 +2010,11 @@ function MemberPhotos({ people, isOwner, busy, onSetPhoto }) {
     }}>
       <div>
         <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', color: DARK.pink }}>Pictures</div>
-        <div style={{ fontSize: 13, color: DARK.muted, marginTop: 4, lineHeight: 1.4 }}>Only you can add photos for other members.</div>
+        <div style={{ fontSize: 13, color: DARK.muted, marginTop: 4, lineHeight: 1.4 }}>Only you can add photos for other members. Tap a photo to see stats.</div>
       </div>
       {others.map((row) => (
         <div key={`photo-${row.userId}`} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <StepAvatar user={row} size={44} theme={DARK} />
+          <StepAvatar user={row} size={44} theme={DARK} onClick={onPersonOpen ? () => onPersonOpen(row) : undefined} />
           <div style={{ minWidth: 0, flex: 1 }}>
             <div style={{ fontSize: 14, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{personLabel(row)}</div>
             <div style={{ fontSize: 11, color: DARK.dim }}>{row.avatar ? 'Photo set' : 'No photo'}</div>
@@ -1883,6 +2079,7 @@ export function GroupBoardView({
     () => paintPeople(Array.isArray(members) ? members.filter((row) => !String(row.userId || '').startsWith('demo-')) : []),
     [members],
   );
+  const [selectedPersonId, setSelectedPersonId] = useState('');
   const me = people.find((row) => row.isSelf) || null;
   const fitOn = status?.connected ?? Boolean(me?.fitLinked);
   const stravaOn = status?.stravaLinked ?? Boolean(me?.stravaLinked);
@@ -1891,6 +2088,11 @@ export function GroupBoardView({
   const weekDays = days.slice(-7);
   const monthHint = days[0] ? `${monthName(days[0])} ${dayNum(days[0])} – ${monthName(days[days.length - 1])} ${dayNum(days[days.length - 1])}` : 'Last 30 days';
   const weekHint = weekDays[0] ? `${niceDate(weekDays[0])} – ${niceDate(weekDays[weekDays.length - 1])}` : 'Last 7 days';
+  const selectedPerson = people.find((row) => String(row.userId) === String(selectedPersonId)) || null;
+  const openPerson = (row) => {
+    if (!row?.userId) return;
+    setSelectedPersonId(String(row.userId));
+  };
 
   return (
     <div style={{ display: 'grid', gap: 12, color: DARK.text, fontFamily: "ui-sans-serif, system-ui, -apple-system, sans-serif", minWidth: 0, width: '100%', maxWidth: '100%', overflowX: 'hidden', boxSizing: 'border-box' }}>
@@ -1900,6 +2102,7 @@ export function GroupBoardView({
         .gh-streak-scroll { scrollbar-width: none; -ms-overflow-style: none; }
         .gh-streak-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
       `}</style>
+      <PersonStatsPopup person={selectedPerson} onClose={() => setSelectedPersonId('')} />
       <TodayStrip people={people} me={me} />
 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, padding: '0 2px', flexWrap: 'wrap', minWidth: 0, width: '100%' }}>
@@ -1946,8 +2149,9 @@ export function GroupBoardView({
           valueKey="totalSteps"
           hrKey="avgHeartRate"
           accent={DARK.gold}
+          onPersonOpen={openPerson}
         />
-        <GoalDaysBoard people={people} />
+        <GoalDaysBoard people={people} onPersonOpen={openPerson} />
         <Leaderboard
           title="Avg steps / day"
           hint="Most important pace figure · higher average wins long term"
@@ -1955,6 +2159,7 @@ export function GroupBoardView({
           valueKey="avgDailySteps"
           hrKey="avgHeartRate"
           accent={DARK.cyan}
+          onPersonOpen={openPerson}
         />
       </Slice>
 
@@ -1966,13 +2171,14 @@ export function GroupBoardView({
           valueKey="todaySteps"
           hrKey="todayAvgHeartRate"
           accent={DARK.cyan}
+          onPersonOpen={openPerson}
         />
         <TodayBarChart people={people} />
       </Slice>
 
       <Slice>
-        <MyKpis me={me} people={people} race={race} />
-        <StreakStrip people={people} />
+        <MyKpis me={me} people={people} race={race} onPersonOpen={openPerson} />
+        <StreakStrip people={people} onPersonOpen={openPerson} />
         <MedalsBar people={people} />
       </Slice>
 
@@ -1981,12 +2187,12 @@ export function GroupBoardView({
       </Slice>
 
       <Slice>
-        <Leaderboard title="Steps this week" hint={weekHint} rows={people} valueKey="weekSteps" hrKey="weekAvgHeartRate" accent={DARK.violet} />
+        <Leaderboard title="Steps this week" hint={weekHint} rows={people} valueKey="weekSteps" hrKey="weekAvgHeartRate" accent={DARK.violet} onPersonOpen={openPerson} />
         <WeeklyBarChart people={people} />
       </Slice>
 
       <Slice>
-        <Leaderboard title="Steps this month" hint={monthHint} rows={people} valueKey="monthSteps" hrKey="avgHeartRate" accent={DARK.orange} />
+        <Leaderboard title="Steps this month" hint={monthHint} rows={people} valueKey="monthSteps" hrKey="avgHeartRate" accent={DARK.orange} onPersonOpen={openPerson} />
         <MonthBarChart people={people} monthHint={monthHint} />
       </Slice>
 
@@ -2006,7 +2212,7 @@ export function GroupBoardView({
         />
         <GroupNameBar name={groupName} isOwner={isOwner} busy={busy} onRename={onRenameGroup} />
         <RaceBar race={race} isOwner={isOwner} busy={busy} onRaceAction={onRaceAction} />
-        <MemberPhotos people={people} isOwner={isOwner} busy={busy} onSetPhoto={onSetMemberPhoto} />
+        <MemberPhotos people={people} isOwner={isOwner} busy={busy} onSetPhoto={onSetMemberPhoto} onPersonOpen={openPerson} />
       </Slice>
     </div>
   );
