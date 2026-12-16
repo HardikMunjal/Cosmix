@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { StepAvatar } from './StepAvatar';
 
 function lastSeriesDays(row, count = 5) {
@@ -10,7 +11,21 @@ function lastSeriesDays(row, count = 5) {
 }
 
 function PersonStatsPopup({ person, onClose }) {
-  if (!person) return null;
+  useEffect(() => {
+    if (!person || typeof document === 'undefined') return undefined;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (event) => {
+      if (event.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = previous;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [person, onClose]);
+
+  if (!person || typeof document === 'undefined') return null;
   const goals = goalDayCounts(person);
   const last5 = lastSeriesDays(person, 5);
   const maxLast = Math.max(1, ...last5.map((day) => day.steps), TODAY_GOAL);
@@ -25,7 +40,7 @@ function PersonStatsPopup({ person, onClose }) {
     { label: '7k days', value: String(goals.days7k), sub: 'Days ≥ 7,000', accent: DARK.cyan },
     { label: '10k days', value: String(goals.days10k), sub: 'Days ≥ 10,000', accent: DARK.gold },
   ];
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -34,12 +49,14 @@ function PersonStatsPopup({ person, onClose }) {
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 80,
+        zIndex: 9999,
         background: 'rgba(2,6,23,0.72)',
         display: 'grid',
-        alignItems: 'end',
-        padding: '12px 10px 18px',
+        placeItems: 'center',
+        padding: 'max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom))',
         boxSizing: 'border-box',
+        overflow: 'auto',
+        WebkitOverflowScrolling: 'touch',
       }}
     >
       <div
@@ -47,8 +64,7 @@ function PersonStatsPopup({ person, onClose }) {
         style={{
           width: '100%',
           maxWidth: 520,
-          margin: '0 auto',
-          maxHeight: '88vh',
+          maxHeight: 'min(88vh, 760px)',
           overflowY: 'auto',
           borderRadius: 24,
           background: 'linear-gradient(180deg, #152033 0%, #0b1220 100%)',
@@ -57,6 +73,7 @@ function PersonStatsPopup({ person, onClose }) {
           padding: '14px 14px 18px',
           color: DARK.text,
           boxSizing: 'border-box',
+          margin: 'auto',
         }}
       >
         <div style={{ width: 42, height: 4, borderRadius: 999, background: 'rgba(148,163,184,0.35)', margin: '0 auto 12px' }} />
@@ -169,7 +186,8 @@ function PersonStatsPopup({ person, onClose }) {
           </div>
         ) : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
